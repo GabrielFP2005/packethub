@@ -80,40 +80,30 @@ npm install
 
 ### 4. Configure o ambiente
 
-Copie o arquivo de exemplo:
+Inicialize o `.env`, gere o `JWT_SECRET` e detecte a interface de rede:
 
 ```bash
-cp .env.example .env
+npm run setup
 ```
 
-Gere uma chave de segurança:
+O script preserva configurações existentes e pergunta se deseja habilitar a captura via `tcpdump`. Responda `s` ou `n`; pressionar Enter mantém o estado atual. A captura só será habilitada se uma interface ativa for detectada.
 
-```bash
-openssl rand -hex 32
-```
-
-Abra o arquivo `.env`:
-
-```bash
-nano .env
-```
+Para a arquitetura e o fluxo técnico do backend, consulte [Integração do Backend com tcpdump](docs/integracao-backend-tcpdump.md).
 
 Exemplo de configuração:
 
 ```env
 PORT=8080
 DATABASE_URL=file:../data/packethub.sqlite
-JWT_SECRET=COLE_AQUI_A_CHAVE_GERADA
+JWT_SECRET=GERADO_PELO_SCRIPT
 
-TCPDUMP_ENABLED=true
-TCPDUMP_INTERFACES=eth0
+TCPDUMP_ENABLED=false
+TCPDUMP_INTERFACES=INTERFACE_DETECTADA
 TCPDUMP_PATH=tcpdump
 TRUST_PROXY=false
 ```
 
-Substitua `eth0` pela interface de rede ativa do seu computador.
-
-Liste as interfaces disponíveis:
+Se nenhuma interface for detectada automaticamente, consulte as interfaces disponíveis:
 
 ```bash
 ip -br addr
@@ -164,11 +154,25 @@ O servidor compila o TypeScript e inicia a aplicação Express e a API REST. Ace
 http://localhost:8080/login.html
 ```
 
+Para acessar de outro dispositivo conectado à mesma rede Wi-Fi ou LAN, use o endereço IPv4 do computador que executa o PacketHub. O servidor também mostra os endereços disponíveis ao iniciar. Para consultá-los manualmente:
+
+```bash
+hostname -I
+```
+
+No outro dispositivo, abra `http://IP_DO_SERVIDOR:8080/login.html` (por exemplo, `http://192.168.1.25:8080/login.html`). Isso permite acessar o painel por HTTP. O controle remoto de captura continuará bloqueado por segurança; sem HTTPS, use `localhost` na própria máquina servidora para iniciar ou parar a captura. Se não conectar, confira se o firewall do computador permite conexões TCP na porta `8080` a partir da rede local. O endereço IP pode mudar; uma reserva DHCP no roteador ajuda a mantê-lo estável.
+
+#### Nome DNS na rede local
+
+O PacketHub não configura DNS por conta própria. Para usar um nome como `packethub.home.arpa`, crie no roteador uma entrada DNS local apontando esse nome para o IP do computador servidor. Se o roteador não oferecer essa opção, um serviço DNS local, como AdGuard Home ou Pi-hole, pode fornecer o registro; os dispositivos precisam usar esse serviço como DNS. `home.arpa` é destinado a nomes privados de redes domésticas.
+
+Use `http://packethub.home.arpa:8080/login.html` para abrir o painel. O controle remoto da captura permanece indisponível sem HTTPS. Não exponha a porta do PacketHub diretamente à internet.
+
 Para mudar a porta, altere `PORT` no arquivo `.env`.
 
 ### 7. Crie o usuário e teste a aplicação
 
-1. Abra `http://localhost:8080/login.html`.
+1. Abra `http://localhost:8080/login.html` na máquina servidora.
 2. Cadastre um usuário.
 3. Entre no painel.
 4. Gere algum tráfego na rede.
@@ -264,9 +268,9 @@ http://localhost:3000/login.html
 
 Os dados são persistidos em SQLite no arquivo `data/packethub.sqlite` por meio do Prisma Client. O comando `npm start` aplica as migrations em `prisma/migrations/`; `npm run db:migrate` as aplica sem iniciar o servidor. Na primeira inicialização, a camada de infraestrutura cria apenas a configuração neutra da captura e das camadas. O projeto não cria nós ou pacotes fictícios automaticamente. Para usar outro caminho, configure `DATABASE_URL` (o `DATABASE_PATH` continua aceito por compatibilidade).
 
-Ao iniciar uma captura, os registros demonstrativos existentes na tabela de pacotes são removidos; o filtro e o histórico mostram apenas os pacotes capturados desde a inicialização da captura. A captura fica desativada por padrão, não usa a interface genérica `any`, aceita somente filtros predefinidos, armazena metadados resumidos e para após 1.000 pacotes ou cinco minutos.
+Ao iniciar uma captura, os registros demonstrativos existentes na tabela de pacotes são removidos; o filtro e o histórico mostram apenas os pacotes capturados desde a inicialização da captura. A captura fica desativada por padrão, não usa a interface genérica `any`, aceita expressões de filtro `tcpdump` personalizadas, armazena metadados resumidos e para conforme o limite configurado (até 1.000 pacotes) ou após cinco minutos.
 
-O painel exige cadastro ou login em `login.html`. As senhas são armazenadas com scrypt; o servidor assina JWTs de uma hora com `JWT_SECRET`, protege as rotas da API e revoga o token no logout. O navegador mantém o token somente na sessão da aba.
+O painel exige cadastro ou login em `login.html`. As senhas são armazenadas com scrypt; o servidor assina JWTs de uma hora com `JWT_SECRET`, protege as rotas da API e revoga o token no logout. O navegador mantém o token somente na sessão da aba. O PacketHub não oferece recuperação automática de senha; guarde as credenciais da conta.
 
 ## Organização do código TypeScript
 
@@ -298,7 +302,7 @@ Ao adicionar uma nova página, mantenha o mesmo fluxo:
 
 A captura real é opcional e fica desativada por padrão. Para habilitá-la, o servidor precisa ter `tcpdump` instalado e permissões de captura concedidas pelo administrador do host. Configure `TCPDUMP_ENABLED=true` e `TCPDUMP_INTERFACES` com uma lista explícita de interfaces autorizadas (por exemplo, `eth0`). Os controles usam a autenticação normal do painel, sem um token adicional de administração; o controle remoto exige HTTPS.
 
-O painel oferece filtros predefinidos (todo tráfego, TCP, UDP, ICMP e DNS); comandos livres não são aceitos. O filtro “todo tráfego” inclui pacotes de protocolos que não tenham decodificação específica no PacketHub, preservando o resumo apresentado pelo tcpdump. O armazenamento de todos os pacotes tem limite de 100 MB (100.000.000 bytes); ao atingir o limite, os registros mais antigos são removidos primeiro, inclusive manuais ou demonstrativos. Esse limite conta os bytes UTF-8 dos campos dos pacotes, não o tamanho total do arquivo SQLite. A captura também para após 1.000 pacotes ou cinco minutos e requer HTTPS para controles remotos. Em implantação atrás de um proxy HTTPS confiável, configure `TRUST_PROXY=true`.
+O painel oferece filtros predefinidos (todo tráfego, TCP, UDP, ICMP e DNS); comandos livres não são aceitos. O filtro “todo tráfego” inclui pacotes de protocolos que não tenham decodificação específica no PacketHub, preservando o resumo apresentado pelo tcpdump. O armazenamento de todos os pacotes tem limite de 10 MB (10.000.000 bytes); ao atingir o limite, os registros mais antigos são removidos primeiro, inclusive manuais ou demonstrativos. Esse limite conta os bytes UTF-8 dos campos dos pacotes, não o tamanho total do arquivo SQLite. A captura também para após 1.000 pacotes ou cinco minutos e requer HTTPS para controles remotos. Em implantação atrás de um proxy HTTPS confiável, configure `TRUST_PROXY=true`.
 
 Na lista de pacotes, tráfego capturado com origem ou destino igual ao IP de um host cadastrado recebe destaque azul e o nome do host. Na lista de hosts, os protocolos observados na captura são exibidos com suas contagens, incluindo ICMP; sem tráfego capturado correspondente, a tela informa que ainda não há observações.
 

@@ -6,6 +6,8 @@ import {
   obterJwtSecret,
   verificarSenha,
 } from "../infrastructure/authentication.js";
+import { pararTcpdump } from "../infrastructure/tcpdumpProcess.js";
+import { limparPacotesCapturados } from "../models/packetModel.js";
 import {
   criarUsuario,
   obterUsuarioPorEmail,
@@ -35,12 +37,12 @@ function validarCredenciais(body: unknown): { email: string; password: string } 
 
 function responderSessao(
   response: Response,
-  usuario: { id: string; email: string },
+  usuario: { id: string; email: string; authVersion: number },
   status: number,
 ): void {
   responderJson(response, status, {
     token: gerarJwt(usuario),
-    user: usuario,
+    user: { id: usuario.id, email: usuario.email },
   });
 }
 
@@ -75,7 +77,7 @@ export async function entrar(
   if (!usuario || !(await verificarSenha(password, usuario.passwordHash))) {
     throw new HttpError(401, "E-mail ou senha inválidos.");
   }
-  responderSessao(response, { id: usuario.id, email: usuario.email }, 200);
+  responderSessao(response, usuario, 200);
 }
 
 export function obterSessao(_request: Request, response: Response): void {
@@ -88,6 +90,8 @@ export async function sair(
   response: Response,
 ): Promise<void> {
   const { tokenId, expiresAt } = response.locals.authUser;
+  await pararTcpdump();
+  await limparPacotesCapturados();
   await revogarToken(tokenId, expiresAt);
   response.status(204).end();
 }

@@ -8,6 +8,10 @@ const submit = document.querySelector<HTMLButtonElement>("#auth-submit");
 const password = document.querySelector<HTMLInputElement>("#auth-password");
 let modo: "login" | "register" = "login";
 
+function limparFeedback(): void {
+  limparErro();
+}
+
 toggle?.addEventListener("click", () => {
   modo = modo === "login" ? "register" : "login";
   if (submit) submit.textContent = modo === "login" ? "Entrar" : "Criar conta";
@@ -19,12 +23,12 @@ toggle?.addEventListener("click", () => {
     password.autocomplete =
       modo === "login" ? "current-password" : "new-password";
   }
-  limparErro();
+  limparFeedback();
 });
 
 form?.addEventListener("submit", async (event) => {
   event.preventDefault();
-  limparErro();
+  limparFeedback();
   const dados = new FormData(form);
   const email = String(dados.get("email") || "");
   const senha = String(dados.get("password") || "");

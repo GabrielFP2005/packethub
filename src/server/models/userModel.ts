@@ -6,7 +6,9 @@ export type User = {
   email: string;
 };
 
-export type UserWithPassword = User & { passwordHash: string };
+export type AuthAccount = User & { authVersion: number };
+
+export type UserWithPassword = AuthAccount & { passwordHash: string };
 
 export async function obterUsuarioPorEmail(
   email: string,
@@ -16,6 +18,7 @@ export async function obterUsuarioPorEmail(
   return {
     id: usuario.id,
     email: usuario.email,
+    authVersion: usuario.authVersion,
     passwordHash: usuario.passwordHash,
   };
 }
@@ -24,11 +27,11 @@ export async function criarUsuario(
   id: string,
   email: string,
   passwordHash: string,
-): Promise<User | null> {
+): Promise<AuthAccount | null> {
   try {
     return await database.user.create({
       data: { id, email, passwordHash },
-      select: { id: true, email: true },
+      select: { id: true, email: true, authVersion: true },
     });
   } catch (erro) {
     if (
@@ -39,6 +42,17 @@ export async function criarUsuario(
     }
     throw erro;
   }
+}
+
+export async function authVersionMatches(
+  userId: string,
+  authVersion: number,
+): Promise<boolean> {
+  const usuario = await database.user.findUnique({
+    where: { id: userId },
+    select: { authVersion: true },
+  });
+  return usuario?.authVersion === authVersion;
 }
 
 export async function tokenRevogado(tokenId: string): Promise<boolean> {

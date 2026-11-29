@@ -6,20 +6,22 @@ import { networkInterfaces } from "node:os";
 import type { Readable } from "node:stream";
 import { atualizarCaptura, obterCaptura } from "../models/captureModel.js";
 import {
-  criarPacote,
+  criarPacotes,
   limparPacotesDemonstrativos,
 } from "../models/packetModel.js";
-import type { Capture, Packet } from "../models/types.js";
+import type { Capture, NewPacket, Packet } from "../models/types.js";
 
-const filtros = [
-  { id: "all", label: "Todo o tráfego", expressao: "" },
-  { id: "tcp", label: "TCP", expressao: "tcp" },
-  { id: "udp", label: "UDP", expressao: "udp" },
-  { id: "icmp", label: "ICMP", expressao: "icmp or icmp6" },
-  { id: "dns", label: "DNS", expressao: "port 53" },
+const filtrosSugeridos = [
+  { id: "", label: "Todo o tráfego" },
+  { id: "tcp", label: "TCP" },
+  { id: "udp", label: "UDP" },
+  { id: "icmp or icmp6", label: "ICMP" },
+  { id: "port 53", label: "DNS" },
 ] as const;
 
 const limitePacotes = 1000;
+const tamanhoMaximoFiltro = 512;
+const tamanhoLotePacotes = 50;
 const duracaoMaximaMs = 5 * 60 * 1000;
 const duracaoParadaMs = 2000;
 
@@ -29,10 +31,13 @@ let processoCaptura: TcpdumpChild | null = null;
 let inicioCaptura: number | null = null;
 let temporizadorLimite: ReturnType<typeof setTimeout> | null = null;
 let totalPacotesCapturados = 0;
+let totalPacotesEnfileirados = 0;
+let pacotesPendentes: NewPacket[] = [];
 let filaPersistenciaPacotes = Promise.resolve();
 let finalizacaoCaptura: Promise<void> | null = null;
 
 export class TcpdumpError extends Error {}
+export class TcpdumpFilterError extends TcpdumpError {}
 
 function listarInterfacesPermitidas(): string[] {
   const disponiveis = networkInterfaces();
@@ -54,7 +59,7 @@ export function obterOpcoesCaptura() {
   return {
     enabled,
     interfaces: enabled ? interfaces : [],
-    filters: filtros.map(({ id, label }) => ({ id, label })),
+    filters: filtrosSugeridos.map(({ id, label }) => ({ id, label })),
     message: enabled
       ? ""
       : "Captura desativada. Configure tcpdump e uma interface autorizada no servidor.",
@@ -67,7 +72,11 @@ export function validarInterfaceCaptura(interfaceRede: string): boolean {
 }
 
 export function validarFiltroCaptura(filtro: string): boolean {
-  return filtros.some((item) => item.id === filtro);
+  return filtro.length <= tamanhoMaximoFiltro && !/[\u0000-\u001f\u007f]/.test(filtro);
+}
+
+export function validarLimitePacotesCaptura(limite: number): boolean {
+  return Number.isInteger(limite) && limite >= 1 && limite <= limitePacotes;
 }
 
 export async function obterEstadoCaptura(): Promise<Capture> {
@@ -82,14 +91,19 @@ export async function obterEstadoCaptura(): Promise<Capture> {
 
 export async function iniciarTcpdump(
   interfaceRede: string,
-  filtroId: string,
+  filtro: string,
+  limite: number,
 ): Promise<Capture> {
   if (finalizacaoCaptura) await finalizacaoCaptura;
   if (!validarInterfaceCaptura(interfaceRede)) {
     throw new TcpdumpError("A captura não está habilitada para essa interface.");
   }
-  const filtro = filtros.find((item) => item.id === filtroId);
-  if (!filtro) throw new TcpdumpError("Filtro de captura inválido.");
+  if (!validarFiltroCaptura(filtro)) {
+    throw new TcpdumpError("Expressão de filtro inválida.");
+  }
+  if (!validarLimitePacotesCaptura(limite)) {
+    throw new TcpdumpError("O limite deve estar entre 1 e 1000 pacotes.");
+  }
   if (processoCaptura) throw new TcpdumpError("Já existe uma captura em andamento.");
 
   const args = [
@@ -100,7 +114,9 @@ export async function iniciarTcpdump(
     interfaceRede,
     "-s",
     "96",
-    ...(filtro.expressao ? [filtro.expressao] : []),
+    "-c",
+    String(limite),
+    ...(filtro ? [filtro] : []),
   ];
   const executavel = process.env.TCPDUMP_PATH || "tcpdump";
   const processo = spawn(executavel, args, {
@@ -111,6 +127,8 @@ export async function iniciarTcpdump(
   processoCaptura = processo;
   inicioCaptura = Date.now();
   totalPacotesCapturados = 0;
+  totalPacotesEnfileirados = 0;
+  pacotesPendentes = [];
   filaPersistenciaPacotes = Promise.resolve();
   finalizacaoCaptura = null;
   lerSaidaTcpdump(processo);
@@ -126,10 +144,10 @@ export async function iniciarTcpdump(
       clearTimeout(temporizadorInicializacao);
       resolve();
     };
-    const falhar = (mensagem: string) => {
+    const falhar = (mensagem: string, filtroInvalido = false) => {
       if (inicializado) return;
       clearTimeout(temporizadorInicializacao);
-      reject(new TcpdumpError(mensagem));
+      reject(filtroInvalido ? new TcpdumpFilterError(mensagem) : new TcpdumpError(mensagem));
     };
     processo.once("spawn", () => {
       processo.stderr.on("data", (parte: Buffer) => {
@@ -137,7 +155,9 @@ export async function iniciarTcpdump(
         if (!mensagem) return;
         console.error("tcpdump:", mensagem);
         mensagemErro = `${mensagemErro}\n${mensagem}`.slice(-2000);
-        if (/\blistening on\b/i.test(mensagemErro)) {
+        if (/syntax error|can't parse filter|invalid filter/i.test(mensagemErro)) {
+          falhar(`O tcpdump rejeitou a expressão de filtro: ${mensagem}`, true);
+        } else if (/\blistening on\b/i.test(mensagemErro)) {
           confirmar();
         } else if (
           /permission denied|don't have permission|no such device|device not found/i.test(
@@ -192,9 +212,8 @@ export async function iniciarTcpdump(
 
   await limparPacotesDemonstrativos();
 
-  const expressaoVisivel = filtro.expressao ? ` ${filtro.expressao}` : "";
-  const command = `tcpdump -n -l -tttt -i ${interfaceRede} -s 96${expressaoVisivel}`;
-
+  const expressaoVisivel = filtro ? ` ${JSON.stringify(filtro)}` : "";
+  const command = `tcpdump -n -l -tttt -i ${interfaceRede} -s 96 -c ${limite}${expressaoVisivel}`;
   temporizadorLimite = setTimeout(() => {
     void pararTcpdump().catch((erro) =>
       console.error("Não foi possível parar a captura:", erro),
@@ -204,7 +223,7 @@ export async function iniciarTcpdump(
     interface: interfaceRede,
     command,
     duration: "00:00:00",
-    filter: filtroId,
+    filter: filtro,
     active: true,
   });
 }
@@ -239,13 +258,14 @@ function lerSaidaTcpdump(
   processo: TcpdumpChild,
 ): void {
   let buffer = "";
-  const processarLinha = (linha: string) => {
-    const pacote = converterLinhaTcpdump(linha);
-    if (!pacote) return;
+  const descarregarLote = () => {
+    if (pacotesPendentes.length === 0) return;
+    const lote = pacotesPendentes;
+    pacotesPendentes = [];
     filaPersistenciaPacotes = filaPersistenciaPacotes
       .then(async () => {
-        await criarPacote({ ...pacote, source: "capture" });
-        totalPacotesCapturados += 1;
+        await criarPacotes(lote);
+        totalPacotesCapturados += lote.length;
         if (totalPacotesCapturados >= limitePacotes) {
           void pararTcpdump().catch((erro) =>
             console.error("Não foi possível parar a captura:", erro),
@@ -253,11 +273,29 @@ function lerSaidaTcpdump(
         }
       })
       .catch((erro: unknown) => {
-        console.error("Não foi possível salvar metadados do pacote:", erro);
+        console.error("Não foi possível salvar metadados dos pacotes:", erro);
         void pararTcpdump().catch((erro) =>
           console.error("Não foi possível parar a captura:", erro),
         );
       });
+  };
+  const processarLinha = (linha: string) => {
+    if (totalPacotesEnfileirados >= limitePacotes) return;
+    const pacote = converterLinhaTcpdump(linha);
+    if (!pacote) return;
+    pacotesPendentes.push({ ...pacote, source: "capture" });
+    totalPacotesEnfileirados += 1;
+    if (
+      pacotesPendentes.length >= tamanhoLotePacotes ||
+      totalPacotesEnfileirados >= limitePacotes
+    ) {
+      descarregarLote();
+    }
+    if (totalPacotesEnfileirados >= limitePacotes) {
+      void pararTcpdump().catch((erro) =>
+        console.error("Não foi possível parar a captura:", erro),
+      );
+    }
   };
 
   processo.stdout.setEncoding("utf8");
@@ -270,6 +308,7 @@ function lerSaidaTcpdump(
   });
   processo.stdout.on("end", () => {
     if (buffer.trim()) processarLinha(buffer.trim());
+    descarregarLote();
   });
 }
 

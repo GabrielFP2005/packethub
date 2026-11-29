@@ -69,7 +69,9 @@ let protocoloInicialAplicado = false;
 let recursoEditado: Resource = "nodes";
 let idEditado: string | null = null;
 let temporizadorCaptura: number | null = null;
+let temporizadorResumo: number | null = null;
 let atualizacaoCapturaEmAndamento = false;
+let atualizacaoResumoEmAndamento = false;
 
 const acoesRegistro: RecordActions = {
   editar(recurso, registro) {
@@ -81,15 +83,9 @@ const acoesRegistro: RecordActions = {
 };
 
 async function carregarPacotes() {
-  const [novosPacotes, novosNos] = await Promise.all([
-    listarPacotes(),
-    nosCarregados ? Promise.resolve(nos) : listarNos(),
-  ]);
-  pacotes = novosPacotes;
-  nos = novosNos;
-  pacotesCarregados = true;
+  nos = nosCarregados ? nos : await listarNos();
   nosCarregados = true;
-  mostrarPacotes(pacotes, nos, acoesRegistro);
+  mostrarPacotes(nos, acoesRegistro);
   const filtro = document.querySelector<HTMLSelectElement>("#protocol-filter");
   if (!protocoloInicialAplicado && filtro) {
     if ([...filtro.options].some((opcao) => opcao.value === protocoloInicial)) {
@@ -115,9 +111,20 @@ async function carregarNos() {
 }
 
 async function carregarResumo() {
-  const pacotesResumo = pacotesCarregados ? pacotes : await listarPacotes();
-  resumoCaptura = calcularResumoPacotes(pacotesResumo);
+  pacotes = await listarPacotes();
+  pacotesCarregados = true;
+  resumoCaptura = calcularResumoPacotes(pacotes);
   mostrarResumo(resumoCaptura);
+}
+
+function possuiMetricasResumo(): boolean {
+  return Boolean(
+    document.querySelector("#stat-captured") ||
+      document.querySelector("#protocols") ||
+      document.querySelector("#protocol-cards") ||
+      document.querySelector("[data-protocol]") ||
+      document.querySelector("[data-report]"),
+  );
 }
 
 async function carregarCaptura() {
@@ -148,14 +155,9 @@ async function carregarPagina() {
         if (captura.active) monitorarCaptura();
       }
     }
-    if (
-      document.querySelector("#stat-captured") ||
-      document.querySelector("#protocols") ||
-      document.querySelector("#protocol-cards") ||
-      document.querySelector("[data-protocol]") ||
-      document.querySelector("[data-report]")
-    ) {
+    if (possuiMetricasResumo()) {
       await carregarResumo();
+      monitorarResumo();
     }
     if (
       document.querySelector("#capture-interface") ||
@@ -213,14 +215,21 @@ async function alternarCaptura() {
     } else {
       const interfaceSelect =
         document.querySelector<HTMLSelectElement>("#capture-interface-select");
-      const filtroSelect =
-        document.querySelector<HTMLSelectElement>("[data-capture-filter]");
-      if (!interfaceSelect?.value || !filtroSelect?.value) {
-        throw new Error("Selecione uma interface e um filtro autorizados.");
+      const filtroInput =
+        document.querySelector<HTMLInputElement>("[data-capture-filter]");
+      const limiteInput =
+        document.querySelector<HTMLInputElement>("#capture-packet-limit");
+      if (!interfaceSelect?.value || !filtroInput || !limiteInput) {
+        throw new Error("Selecione uma interface autorizada e configure a captura.");
+      }
+      const limitePacotes = Number(limiteInput.value);
+      if (!Number.isInteger(limitePacotes) || limitePacotes < 1 || limitePacotes > 1000) {
+        throw new Error("O limite deve estar entre 1 e 1000 pacotes.");
       }
       captura = await iniciarCaptura(
         interfaceSelect.value,
-        filtroSelect.value,
+        filtroInput.value.trim(),
+        limitePacotes,
       );
     }
     await carregarCaptura();
@@ -246,14 +255,6 @@ function monitorarCaptura() {
       }
       if (document.querySelector("#packets-body")) await carregarPacotes();
       if (document.querySelector("#nodes-body")) await carregarNos();
-      if (
-        document.querySelector("#stat-captured") ||
-        document.querySelector("#protocols") ||
-        document.querySelector("#protocol-cards") ||
-        document.querySelector("[data-report]")
-      ) {
-        await carregarResumo();
-      }
     } catch (erro) {
       mostrarErro(erro);
       if (temporizadorCaptura !== null) {
@@ -262,6 +263,21 @@ function monitorarCaptura() {
       }
     } finally {
       atualizacaoCapturaEmAndamento = false;
+    }
+  }, 2000);
+}
+
+function monitorarResumo() {
+  if (temporizadorResumo !== null || !possuiMetricasResumo()) return;
+  temporizadorResumo = window.setInterval(async () => {
+    if (atualizacaoResumoEmAndamento || document.hidden) return;
+    atualizacaoResumoEmAndamento = true;
+    try {
+      await carregarResumo();
+    } catch (erro) {
+      mostrarErro(erro);
+    } finally {
+      atualizacaoResumoEmAndamento = false;
     }
   }, 2000);
 }
@@ -315,9 +331,37 @@ function filtrarTabelaPorBusca(idCampo: string, seletorTabela: string): void {
     | HTMLTableElement
     | null;
   if (!campo || !tabela) return;
+  let temporizador: number | null = null;
   campo.addEventListener("input", () => {
-    obterInstanciaTabela(tabela)?.search(campo.value).draw();
+    if (temporizador !== null) window.clearTimeout(temporizador);
+    temporizador = window.setTimeout(() => {
+      obterInstanciaTabela(tabela)?.search(campo.value).draw();
+    }, 250);
   });
+}
+
+async function exportarPacotesFiltrados(): Promise<void> {
+  const protocolo = document.querySelector<HTMLSelectElement>("#protocol-filter")?.value || "";
+  const busca = document.querySelector<HTMLInputElement>("#packet-search")?.value
+    .trim()
+    .toLocaleLowerCase() || "";
+  const pacotesExportados = await listarPacotes(protocolo);
+  const filtrados = busca
+    ? pacotesExportados.filter((pacote) =>
+        [
+          pacote.id,
+          pacote.time,
+          pacote.src,
+          pacote.dst,
+          pacote.protocol,
+          typeof pacote.info === "string"
+            ? pacote.info
+            : JSON.stringify(pacote.info),
+          pacote.size,
+        ].some((valor) => String(valor ?? "").toLocaleLowerCase().includes(busca)),
+      )
+    : pacotesExportados;
+  exportarPacotesCSV(filtrados);
 }
 
 function filtrarNosPorStatus(): void {
@@ -395,9 +439,9 @@ document.querySelector<HTMLSelectElement>("#protocol-filter")?.addEventListener(
     }
   },
 );
-document.querySelector("#export-packets")?.addEventListener("click", () => {
+document.querySelector("#export-packets")?.addEventListener("click", async () => {
   try {
-    exportarPacotesCSV();
+    await exportarPacotesFiltrados();
   } catch (erro) {
     mostrarErro(erro);
   }

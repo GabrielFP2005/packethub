@@ -12,6 +12,13 @@ export type PacketRecord = {
   source?: "demo" | "capture" | "manual";
 };
 
+export type PacketPage = {
+  data: PacketRecord[];
+  recordsTotal: number;
+  recordsFiltered: number;
+  protocols: string[];
+};
+
 export type NodeRecord = {
   id: string;
   host: string;

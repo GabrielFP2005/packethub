@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -55,7 +55,7 @@ test("Express API registration, JWT protection, persistence, logout and errors",
         (await database.$queryRaw`SELECT COUNT(*) AS count FROM _prisma_migrations`)[0]
           .count,
       ),
-      2,
+      3,
     );
     assert.ok(
       (await database.$queryRaw`PRAGMA foreign_key_list(nodes)`)
@@ -125,9 +125,18 @@ test("Express API registration, JWT protection, persistence, logout and errors",
     assert.equal(persistedNode.createdByUserId, loginSession.user.id);
 
     const fakeTcpdump = join(temporaryDirectory, "tcpdump");
+    const tcpdumpArgs = join(temporaryDirectory, "tcpdump-args.json");
+    process.env.TCPDUMP_TEST_ARGS = tcpdumpArgs;
     writeFileSync(
       fakeTcpdump,
       `#!/usr/bin/env node
+  import { writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+writeFileSync(process.env.TCPDUMP_TEST_ARGS, JSON.stringify(args));
+if (args.at(-1) === "invalid-filter") {
+  process.stderr.write("tcpdump: can't parse filter expression: syntax error\\n");
+  process.exit(1);
+}
 process.stderr.write("listening on lo, link-type EN10MB (Ethernet), snapshot length 96 bytes\\n");
 process.stdout.write("2026-11-23 12:49:00.123456 IP 127.0.0.1.54321 > 127.0.0.1.443: Flags [S], seq 100, length 0\\n");
 process.on("SIGINT", () => process.exit(0));
@@ -157,10 +166,28 @@ setInterval(() => {}, 1000);
     response = await fetch(`${baseUrl}/api/capture/start`, {
       method: "POST",
       headers: { ...authorization, "Content-Type": "application/json" },
-      body: JSON.stringify({ interface: "lo", filter: "tcp" }),
+      body: JSON.stringify({
+        interface: "lo",
+        filter: "icmp",
+        packetLimit: "0",
+      }),
+    });
+    assert.equal(response.status, 400);
+
+    response = await fetch(`${baseUrl}/api/capture/start`, {
+      method: "POST",
+      headers: { ...authorization, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        interface: "lo",
+        filter: "icmp and host 127.0.0.1",
+        packetLimit: "5",
+      }),
     });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).active, true);
+    const argumentosTcpdump = JSON.parse(readFileSync(tcpdumpArgs, "utf8"));
+    assert.equal(argumentosTcpdump[argumentosTcpdump.indexOf("-c") + 1], "5");
+    assert.equal(argumentosTcpdump.at(-1), "icmp and host 127.0.0.1");
 
     response = await fetch(`${baseUrl}/api/capture/stop`, {
       method: "POST",
@@ -178,6 +205,45 @@ setInterval(() => {}, 1000);
     assert.equal(capturedPackets[0].protocol, "TCP");
     assert.equal(capturedPackets[0].src, "127.0.0.1.54321");
     assert.equal(capturedPackets[0].source, "capture");
+
+    response = await fetch(
+      `${baseUrl}/api/packetRecords?draw=3&start=0&length=1&protocol=TCP`,
+      { headers: authorization },
+    );
+    assert.equal(response.status, 200);
+    const paginaPacotes = await response.json();
+    assert.equal(paginaPacotes.draw, 3);
+    assert.equal(paginaPacotes.recordsTotal, 1);
+    assert.equal(paginaPacotes.recordsFiltered, 1);
+    assert.equal(paginaPacotes.data.length, 1);
+    assert.deepEqual(paginaPacotes.protocols, ["TCP"]);
+
+    const pacotesOrdenacao = [];
+    for (const time of ["23:59:59.000", "00:00:01.000"]) {
+      response = await fetch(`${baseUrl}/api/packetRecords`, {
+        method: "POST",
+        headers: { ...authorization, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          time,
+          src: "192.0.2.10",
+          dst: "192.0.2.11",
+          protocol: "UDP",
+          info: "test order",
+          size: "64 B",
+        }),
+      });
+      assert.equal(response.status, 201);
+      pacotesOrdenacao.push(await response.json());
+    }
+    response = await fetch(
+      `${baseUrl}/api/packetRecords?start=0&length=2&orderBy=id&direction=desc`,
+      { headers: authorization },
+    );
+    const paginaOrdenada = await response.json();
+    assert.deepEqual(
+      paginaOrdenada.data.map((pacote) => pacote.id),
+      pacotesOrdenacao.map((pacote) => pacote.id).reverse(),
+    );
 
     response = await fetch(`${baseUrl}/api/nodeRecords`, {
       headers: { Authorization: "Bearer invalid-token" },
@@ -199,10 +265,54 @@ setInterval(() => {}, 1000);
       headers: authorization,
     });
     assert.equal(response.status, 204);
+    assert.equal(
+      await database.packet.count({ where: { source: "capture" } }),
+      0,
+    );
+    assert.equal(
+      await database.packet.count({ where: { source: "manual" } }),
+      2,
+    );
     response = await fetch(`${baseUrl}/api/nodeRecords`, {
       headers: authorization,
     });
     assert.equal(response.status, 401);
+
+    response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "operator@example.com",
+        password: "correct-horse-42",
+      }),
+    });
+    assert.equal(response.status, 200);
+    const preResetSession = await response.json();
+
+    response = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${preResetSession.token}` },
+    });
+    assert.equal(response.status, 200);
+
+    response = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${preResetSession.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email: "operator@example.com" }),
+    });
+    assert.equal(response.status, 405);
+
+    response = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${preResetSession.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ token: "unused", password: "unused-password" }),
+    });
+    assert.equal(response.status, 405);
 
     response = await fetch(`${baseUrl}/login.html`);
     assert.equal(response.status, 200);

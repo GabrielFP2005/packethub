@@ -162,8 +162,13 @@
               <select id="capture-interface-select" class="form-select mt-1" disabled></select>
             </label>
             <label for="capture-filter" class="tiny-text fw-semibold text-muted-brand">
-              Filtro
-              <select id="capture-filter" data-capture-filter class="form-select mt-1" disabled></select>
+              Expressão de filtro
+              <input id="capture-filter" data-capture-filter list="capture-filter-options" class="form-control mt-1" type="text" maxlength="512" placeholder="icmp and host 192.168.1.25" autocomplete="off" disabled />
+              <datalist id="capture-filter-options"></datalist>
+            </label>
+            <label for="capture-packet-limit" class="tiny-text fw-semibold text-muted-brand">
+              Limite de pacotes (1–1000)
+              <input id="capture-packet-limit" class="form-control mt-1" type="number" min="1" max="1000" step="1" value="1000" />
             </label>
           </div>
           <p id="capture-configuration" class="mb-4 tiny-text text-muted-brand" role="status" aria-live="polite"></p>

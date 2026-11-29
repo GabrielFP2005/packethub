@@ -49,6 +49,7 @@ try {
       "003_packet_source.sql",
       "004_packet_storage.sql",
       "005_remove_demo_nodes.sql",
+      "006_password_reset_tokens.sql",
     ]) {
       const currentVersion = Number(migration.slice(0, 3));
       if (currentVersion <= version) continue;
@@ -76,6 +77,7 @@ try {
     for (const migration of [
       "20261126224000_initial",
       "20261126224100_packet_storage_triggers",
+      "20261129200000_password_reset_tokens",
     ]) {
       if (prismaMigrations.has(migration)) continue;
       runPrisma([

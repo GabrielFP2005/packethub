@@ -14,9 +14,14 @@ const tamanhoHash = 64;
 export type AuthUser = {
   id: string;
   email: string;
+  authVersion?: number;
 };
 
-export type AuthClaims = AuthUser & { tokenId: string; expiresAt: number };
+export type AuthClaims = AuthUser & {
+  tokenId: string;
+  expiresAt: number;
+  authVersion: number;
+};
 
 export function obterJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -56,13 +61,17 @@ export async function verificarSenha(
 }
 
 export function gerarJwt(usuario: AuthUser): string {
-  return jwt.sign({ email: usuario.email }, obterJwtSecret(), {
-    algorithm: "HS256",
-    expiresIn: "1h",
-    issuer: "packethub",
-    jwtid: randomUUID(),
-    subject: usuario.id,
-  });
+  return jwt.sign(
+    { email: usuario.email, authVersion: usuario.authVersion ?? 0 },
+    obterJwtSecret(),
+    {
+      algorithm: "HS256",
+      expiresIn: "1h",
+      issuer: "packethub",
+      jwtid: randomUUID(),
+      subject: usuario.id,
+    },
+  );
 }
 
 export function validarJwt(token: string): AuthClaims {
@@ -92,10 +101,15 @@ export function validarJwt(token: string): AuthClaims {
   ) {
     throw new HttpError(401, "Token de autenticação inválido.");
   }
+  const authVersion = payload.authVersion ?? 0;
+  if (typeof authVersion !== "number" || !Number.isInteger(authVersion)) {
+    throw new HttpError(401, "Token de autenticação inválido.");
+  }
   return {
     id: payload.sub,
     email: payload.email,
     tokenId: payload.jti,
     expiresAt: payload.exp,
+    authVersion,
   };
 }
