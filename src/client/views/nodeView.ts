@@ -18,7 +18,7 @@ export function mostrarNos(
   const tabela = document.querySelector<HTMLTableSectionElement>("#nodes-body");
   const contador = document.querySelector("#node-count");
   if (contador) {
-    contador.textContent = `${nos.length} ${nos.length === 1 ? "host cadastrado" : "hosts cadastrados"}`;
+    contador.textContent = `${nos.length} ${nos.length === 1 ? "host monitorado" : "hosts monitorados"}`;
   }
 
   if (!tabela) return;
@@ -29,6 +29,7 @@ export function mostrarNos(
     let corStatus = "text-coral";
     if (no.status === "Operacional") corStatus = "text-teal";
     if (no.status === "Atenção") corStatus = "text-amber-brand";
+    if (no.status === "Observado") corStatus = "text-blue-brand";
 
     adicionarCelula(linha, no.host, "px-3 py-3 fw-semibold");
     adicionarCelula(linha, no.ip, "px-3 py-3 font-monospace");
@@ -57,12 +58,10 @@ export function mostrarNos(
       }
       celulaProtocolos.appendChild(listaProtocolos);
     }
-    adicionarBotoesDeAcao(
-      adicionarCelula(linha, "", "px-3 py-3"),
-      "nodes",
-      no,
-      acoes,
-    );
+    const celulaAcoes = adicionarCelula(linha, "", "px-3 py-3");
+    if (!no.discovered) {
+      adicionarBotoesDeAcao(celulaAcoes, "nodes", no, acoes);
+    }
     linhas.push(linha);
   }
 
@@ -70,7 +69,7 @@ export function mostrarNos(
     pageLength: 10,
     lengthMenu: [[5, 10, 25, 50, -1], [5, 10, 25, 50, "Todos"]],
     order: [[0, "asc"]],
-    emptyTable: "Nenhum nó cadastrado.",
+    emptyTable: "Nenhum nó cadastrado ou observado na captura.",
   });
 }
 
@@ -81,6 +80,7 @@ export function mostrarResumoNos(nos: NodeRecord[]) {
     operational: nos.filter((no) => no.status === "Operacional").length,
     attention: nos.filter((no) => no.status === "Atenção").length,
     unavailable: nos.filter((no) => no.status === "Indisponível").length,
+    observed: nos.filter((no) => no.discovered).length,
   };
 
   for (const [estado, quantidade] of Object.entries(contagens)) {
@@ -88,7 +88,9 @@ export function mostrarResumoNos(nos: NodeRecord[]) {
     if (destino) destino.textContent = formatarNumero.format(quantidade);
   }
 
-  const alertas = nos.filter((no) => no.status !== "Operacional");
+  const alertas = nos.filter(
+    (no) => no.status === "Atenção" || no.status === "Indisponível",
+  );
   const contadorAlertas = document.querySelector("#report-alert-count");
   if (contadorAlertas) {
     contadorAlertas.textContent = `${alertas.length} ${alertas.length === 1 ? "alerta ativo" : "alertas ativos"}`;
@@ -125,7 +127,9 @@ export function mostrarResumoNos(nos: NodeRecord[]) {
   }
 }
 export function mostrarAlertas(nos: NodeRecord[]) {
-  const alertas = nos.filter((no) => no.status !== "Operacional");
+  const alertas = nos.filter(
+    (no) => no.status === "Atenção" || no.status === "Indisponível",
+  );
   const indisponiveis = alertas.filter((no) => no.status === "Indisponível").length;
   const emAtencao = alertas.filter((no) => no.status === "Atenção").length;
 

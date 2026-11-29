@@ -393,6 +393,7 @@ function exportarRelatorioCSV(): void {
     "report-nodes-operational",
     "report-nodes-attention",
     "report-nodes-unavailable",
+    "report-nodes-observed",
   ]) {
     const elemento = document.querySelector<HTMLElement>(`#${id}`);
     if (elemento) {

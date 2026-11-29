@@ -20,6 +20,7 @@ export type NodeRecord = {
   latency: string;
   load: string;
   status: string;
+  discovered?: boolean;
 };
 
 export type NewNode = Omit<NodeRecord, "id">;

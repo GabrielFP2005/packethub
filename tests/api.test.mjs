@@ -206,6 +206,34 @@ setInterval(() => {}, 1000);
     assert.equal(capturedPackets[0].src, "127.0.0.1.54321");
     assert.equal(capturedPackets[0].source, "capture");
 
+    response = await fetch(`${baseUrl}/api/nodeRecords`, {
+      headers: authorization,
+    });
+    assert.equal(response.status, 200);
+    const nodesWithDiscovery = await response.json();
+    const discoveredNode = nodesWithDiscovery.find(
+      (item) => item.ip === "127.0.0.1",
+    );
+    assert.deepEqual(
+      {
+        host: discoveredNode.host,
+        service: discoveredNode.service,
+        latency: discoveredNode.latency,
+        load: discoveredNode.load,
+        status: discoveredNode.status,
+        discovered: discoveredNode.discovered,
+      },
+      {
+        host: "127.0.0.1",
+        service: "TCP",
+        latency: "Não aferida",
+        load: "Não aferida",
+        status: "Observado",
+        discovered: true,
+      },
+    );
+    assert.equal(await database.node.count(), 1);
+
     response = await fetch(
       `${baseUrl}/api/packetRecords?draw=3&start=0&length=1&protocol=TCP`,
       { headers: authorization },
