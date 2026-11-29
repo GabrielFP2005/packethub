@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { HttpError } from "../controllers/httpController.js";
 import { validarJwt } from "../infrastructure/authentication.js";
-import { tokenRevogado } from "../models/userModel.js";
+import { authVersionMatches, tokenRevogado } from "../models/userModel.js";
 
 export async function autenticar(
   request: Request,
@@ -19,7 +19,10 @@ export async function autenticar(
 
   try {
     const usuario = validarJwt(token);
-    if (await tokenRevogado(usuario.tokenId)) {
+    if (
+      (await tokenRevogado(usuario.tokenId)) ||
+      !(await authVersionMatches(usuario.id, usuario.authVersion))
+    ) {
       next(new HttpError(401, "Token de autenticação revogado."));
       return;
     }

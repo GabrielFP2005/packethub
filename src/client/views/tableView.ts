@@ -53,6 +53,22 @@ export function atualizarTabela(
   instancia.clear().rows.add(linhas).draw();
 }
 
+export function inicializarTabela(
+  tabela: HTMLTableElement,
+  configuracao: Record<string, unknown>,
+): DataTableApi {
+  let instancia = instanciasTabela.get(tabela);
+  if (!instancia) {
+    const idioma = configuracao.language as Record<string, unknown> | undefined;
+    instancia = new window.DataTable(tabela, {
+      ...configuracao,
+      language: { ...idiomaDataTables, ...idioma },
+    });
+    instanciasTabela.set(tabela, instancia);
+  }
+  return instancia;
+}
+
 export function obterInstanciaTabela(
   tabela: HTMLTableElement,
 ): DataTableApi | undefined {

@@ -18,7 +18,7 @@ export type DataTableApi = {
       nodes(): { toArray(): HTMLTableRowElement[] };
     };
   };
-  draw(): DataTableApi;
+  draw(resetPaging?: boolean): DataTableApi;
   column(index: number): {
     search(expression: string, regex: boolean, smart: boolean): DataTableApi;
   };

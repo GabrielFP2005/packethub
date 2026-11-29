@@ -55,9 +55,15 @@ export function mostrarCaptura(captura: Capture) {
   if (comandoCaptura) comandoCaptura.textContent = captura.command;
   const duracaoCaptura = document.querySelector("#capture-duration");
   if (duracaoCaptura) duracaoCaptura.textContent = captura.duration;
-  document.querySelectorAll<HTMLSelectElement>("[data-capture-filter]").forEach((filtro) => {
-    filtro.value = captura.filter;
-  });
+  const filtroInput = document.querySelector<HTMLInputElement>("[data-capture-filter]");
+  if (filtroInput) {
+    const filtrosLegados: Record<string, string> = {
+      all: "",
+      icmp: "icmp or icmp6",
+      dns: "port 53",
+    };
+    filtroInput.value = filtrosLegados[captura.filter] ?? captura.filter;
+  }
   const camposRelatorio = {
     interface: captura.interface || "—",
     status: captura.active ? "Em andamento" : "Pausada",
@@ -80,7 +86,7 @@ export function mostrarCaptura(captura: Capture) {
   }
 
   const botao = document.querySelector("#capture-toggle");
-  if (botao) botao.textContent = captura.active ? "Parar captura" : "Retomar captura";
+  if (botao) botao.textContent = captura.active ? "Parar captura" : "Iniciar captura";
 
   const interfaceAgente = document.querySelector("#capture-agent-interface");
   if (interfaceAgente) interfaceAgente.textContent = `Interface ${captura.interface}`;
@@ -115,22 +121,17 @@ export function mostrarOpcoesCaptura(
     interfaceSelect.disabled = !opcoes.enabled;
   }
 
-  const filtroSelect =
-    document.querySelector<HTMLSelectElement>("[data-capture-filter]");
-  if (filtroSelect) {
-    const filtroAtual = filtroSelect.value;
+  const filtroInput =
+    document.querySelector<HTMLInputElement>("[data-capture-filter]");
+  const listaFiltros = document.querySelector<HTMLDataListElement>("#capture-filter-options");
+  if (filtroInput && listaFiltros) {
     const opcoesFiltro = opcoes.filters.map((filtro) => {
-      const opcao = elemento("option", "", filtro.label);
+      const opcao = elemento("option");
       opcao.value = filtro.id;
       return opcao;
     });
-    filtroSelect.replaceChildren(...opcoesFiltro);
-    filtroSelect.value = opcoes.filters.some(
-      (filtro) => filtro.id === filtroAtual,
-    )
-      ? filtroAtual
-      : opcoes.filters[0]?.id || "";
-    filtroSelect.disabled = !opcoes.enabled;
+    listaFiltros.replaceChildren(...opcoesFiltro);
+    filtroInput.disabled = !opcoes.enabled;
   }
 
   const botao = document.querySelector<HTMLButtonElement>("#capture-toggle");

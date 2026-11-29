@@ -11,9 +11,11 @@ model User {
   id           String   @id
   email        String   @unique
   passwordHash String   @map("password_hash")
+  authVersion  Int      @default(0) @map("auth_version")
   createdAt    String   @default(dbgenerated("CURRENT_TIMESTAMP")) @map("created_at")
   packets      Packet[]
   nodes        Node[]
+  passwordResetTokens PasswordResetToken[]
 
   @@map("users")
 }
@@ -23,6 +25,17 @@ model RevokedToken {
   expiresAt Int    @map("expires_at")
 
   @@map("revoked_tokens")
+}
+
+model PasswordResetToken {
+  tokenHash String @id @map("token_hash")
+  userId    String @map("user_id")
+  expiresAt Int    @map("expires_at")
+  createdAt Int    @map("created_at")
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt], map: "password_reset_tokens_user_created_idx")
+  @@map("password_reset_tokens")
 }
 
 model Packet {

@@ -70,7 +70,7 @@ test("Prisma baselines the existing SQLite schema without losing stored data", a
           (await database.$queryRaw`SELECT COUNT(*) AS count FROM _prisma_migrations`)[0]
             .count,
         ),
-        2,
+        3,
       );
     } finally {
       await database.$disconnect();

@@ -6,8 +6,10 @@ import {
   iniciarTcpdump,
   pararTcpdump,
   TcpdumpError,
+  TcpdumpFilterError,
   validarFiltroCaptura,
   validarInterfaceCaptura,
+  validarLimitePacotesCaptura,
 } from "../infrastructure/tcpdumpProcess.js";
 import { listarCamadas } from "../models/layerModel.js";
 import {
@@ -71,20 +73,32 @@ export async function iniciarCaptura(
   autorizarControleCaptura(request);
   const dados = validarCampos(
     await lerJson(request),
-    ["interface", "filter"],
-    ["interface", "filter"],
+    ["interface"],
+    ["interface", "filter", "packetLimit"],
   );
   const interfaceRede = dados.interface as string;
-  const filtro = dados.filter as string;
+  const filtro = typeof dados.filter === "string" ? dados.filter.trim() : "";
+  const limiteTexto = dados.packetLimit;
+  const limite = limiteTexto === undefined
+    ? 1000
+    : typeof limiteTexto === "string" && /^\d+$/.test(limiteTexto)
+      ? Number(limiteTexto)
+      : Number.NaN;
   if (!validarInterfaceCaptura(interfaceRede)) {
     throw new HttpError(400, "A interface não está autorizada para captura.");
   }
   if (!validarFiltroCaptura(filtro)) {
-    throw new HttpError(400, "Filtro de captura inválido.");
+    throw new HttpError(400, "Expressão de filtro inválida (máximo de 512 caracteres).");
+  }
+  if (!validarLimitePacotesCaptura(limite)) {
+    throw new HttpError(400, "O limite deve estar entre 1 e 1000 pacotes.");
   }
   try {
-    responderJson(response, 200, await iniciarTcpdump(interfaceRede, filtro));
+    responderJson(response, 200, await iniciarTcpdump(interfaceRede, filtro, limite));
   } catch (erro) {
+    if (erro instanceof TcpdumpFilterError) {
+      throw new HttpError(400, erro.message);
+    }
     if (erro instanceof TcpdumpError) {
       throw new HttpError(503, erro.message);
     }

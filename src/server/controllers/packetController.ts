@@ -4,6 +4,7 @@ import {
   criarPacote,
   excluirPacote,
   listarPacotes,
+  listarPacotesPaginados,
   obterPacote,
 } from "../models/packetModel.js";
 import type { NewPacket } from "../models/types.js";
@@ -27,6 +28,25 @@ export async function controlarPacotes(
   if (request.method === "GET") {
     const pacote = id ? await obterPacote(id) : null;
     if (id && !pacote) throw new HttpError(404, "Pacote não encontrado.");
+    if (!id && url.searchParams.has("length")) {
+      const inteiroOuPadrao = (valor: string | null, padrao: number) => {
+        const numero = Number(valor);
+        return Number.isSafeInteger(numero) && numero >= 0 ? numero : padrao;
+      };
+      const pagina = await listarPacotesPaginados({
+        start: inteiroOuPadrao(url.searchParams.get("start"), 0),
+        length: inteiroOuPadrao(url.searchParams.get("length"), 25),
+        protocol: url.searchParams.get("protocol") || undefined,
+        search: url.searchParams.get("search") || undefined,
+        orderBy: url.searchParams.get("orderBy") || undefined,
+        direction: url.searchParams.get("direction") === "asc" ? "asc" : "desc",
+      });
+      responderJson(response, 200, {
+        draw: inteiroOuPadrao(url.searchParams.get("draw"), 0),
+        ...pagina,
+      });
+      return;
+    }
     responderJson(
       response,
       200,

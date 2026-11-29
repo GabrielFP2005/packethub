@@ -16,11 +16,16 @@ export function obterOpcoesCaptura(): Promise<CaptureOptions> {
 export function iniciarCaptura(
   interfaceRede: string,
   filtro: string,
+  limitePacotes: number,
 ): Promise<Capture> {
   return apiRequest("/capture/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ interface: interfaceRede, filter: filtro }),
+    body: JSON.stringify({
+      interface: interfaceRede,
+      filter: filtro,
+      packetLimit: String(limitePacotes),
+    }),
   });
 }
 
