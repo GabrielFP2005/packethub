@@ -1,37 +1,94 @@
 @server = http://localhost:8080/api
+@email = operador@example.com
+@password = senha-secreta-42
+@token = {{login.response.body.$.token}}
+
+# Requer a extensão REST Client (humao.rest-client) no VS Code.
+# Ordem: 1) cadastre o usuário (só na primeira vez) e 2) faça login.
+# O login guarda o token para todas as requisições abaixo.
+
+###############################################################
+### Autenticação
+###############################################################
+
+### Cadastrar usuário (só na primeira vez; depois responde 409)
+POST {{server}}/auth/register
+Content-Type: application/json
+
+{
+	"email": "{{email}}",
+	"password": "{{password}}"
+}
+
+### Login — guarda o token
+# @name login
+POST {{server}}/auth/login
+Content-Type: application/json
+
+{
+	"email": "{{email}}",
+	"password": "{{password}}"
+}
+
+### Usuário do token atual
+GET {{server}}/auth/me
+Authorization: Bearer {{token}}
+
+### [401] Sem token
+GET {{server}}/auth/me
+
+### [401] Senha errada
+POST {{server}}/auth/login
+Content-Type: application/json
+
+{
+	"email": "{{email}}",
+	"password": "senha-errada-123"
+}
+
+### [400] Senha curta
+POST {{server}}/auth/register
+Content-Type: application/json
+
+{
+	"email": "curta@example.com",
+	"password": "123"
+}
+
+### [400] Campo não permitido
+POST {{server}}/auth/register
+Content-Type: application/json
+
+{
+	"email": "extra@example.com",
+	"password": "senha-secreta-42",
+	"admin": true
+}
+
+###############################################################
+### Pacotes
+###############################################################
 
 ### Listar todos os pacotes
-
 GET {{server}}/packetRecords
+Authorization: Bearer {{token}}
 
 ### Filtrar pacotes por protocolo
-
 GET {{server}}/packetRecords?protocol=UDP
+Authorization: Bearer {{token}}
 
-### Buscar um pacote pelo ID existente
+### Página de pacotes (formato DataTables; length máximo 100)
+GET {{server}}/packetRecords?draw=1&start=0&length=5&orderBy=id&direction=desc
+Authorization: Bearer {{token}}
 
-GET {{server}}/packetRecords/18492
-
-### Listar todos os nós
-
-GET {{server}}/nodeRecords
-
-### Buscar um nó pelo ID
-
-GET {{server}}/nodeRecords/1
-
-### Consultar o estado da captura
-
-GET {{server}}/capture
-
-### Consultar as camadas de rede
-
-GET {{server}}/layers
+### Buscar por texto na página
+GET {{server}}/packetRecords?draw=1&start=0&length=5&search=192.168
+Authorization: Bearer {{token}}
 
 ### Criar um pacote
-
 # @name criarPacote
 POST {{server}}/packetRecords
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -44,12 +101,12 @@ Content-Type: application/json
 }
 
 ### Buscar o pacote criado
-
 GET {{server}}/packetRecords/{{criarPacote.response.body.$.id}}
+Authorization: Bearer {{token}}
 
 ### Editar o pacote criado
-
 PATCH {{server}}/packetRecords/{{criarPacote.response.body.$.id}}
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -57,13 +114,53 @@ Content-Type: application/json
 }
 
 ### Excluir o pacote criado
-
 DELETE {{server}}/packetRecords/{{criarPacote.response.body.$.id}}
+Authorization: Bearer {{token}}
+
+### [404] Pacote inexistente
+GET {{server}}/packetRecords/999999999
+Authorization: Bearer {{token}}
+
+### [400] Campo obrigatório ausente (falta "size")
+POST {{server}}/packetRecords
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+	"time": "23:59:59.999",
+	"src": "127.0.0.1:50000",
+	"dst": "127.0.0.1:443",
+	"protocol": "TCP",
+	"info": "sem tamanho"
+}
+
+### [400] "source" não pode ser enviado pelo cliente
+POST {{server}}/packetRecords
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+	"time": "23:59:59.999",
+	"src": "127.0.0.1:50000",
+	"dst": "127.0.0.1:443",
+	"protocol": "TCP",
+	"info": "tentando forçar a origem",
+	"size": "64 B",
+	"source": "capture"
+}
+
+###############################################################
+### Nós
+###############################################################
+
+### Listar nós (inclui os "Observado", descobertos na captura)
+GET {{server}}/nodeRecords
+Authorization: Bearer {{token}}
 
 ### Criar um nó
-
 # @name criarNo
 POST {{server}}/nodeRecords
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -76,12 +173,12 @@ Content-Type: application/json
 }
 
 ### Buscar o nó criado
-
 GET {{server}}/nodeRecords/{{criarNo.response.body.$.id}}
+Authorization: Bearer {{token}}
 
 ### Editar parte do nó criado
-
 PATCH {{server}}/nodeRecords/{{criarNo.response.body.$.id}}
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -89,7 +186,73 @@ Content-Type: application/json
 }
 
 ### Excluir o nó criado
-
 DELETE {{server}}/nodeRecords/{{criarNo.response.body.$.id}}
+Authorization: Bearer {{token}}
 
+### [404] Nó inexistente
+GET {{server}}/nodeRecords/999999999
+Authorization: Bearer {{token}}
 
+### [400] Campo não permitido
+POST {{server}}/nodeRecords
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+	"host": "node-teste",
+	"ip": "127.0.0.2",
+	"service": "HTTP",
+	"latency": "1 ms",
+	"load": "0%",
+	"status": "Operacional",
+	"hacker": 1
+}
+
+###############################################################
+### Captura e camadas
+###############################################################
+
+### Estado da captura
+GET {{server}}/capture
+Authorization: Bearer {{token}}
+
+### Interfaces autorizadas e filtros sugeridos
+GET {{server}}/capture/options
+Authorization: Bearer {{token}}
+
+### Iniciar captura (troque "enp3s0" por uma interface de TCPDUMP_INTERFACES)
+# Só funciona a partir de localhost ou HTTPS; packetLimit é texto, de 1 a 1000.
+POST {{server}}/capture/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+	"interface": "enp3s0",
+	"filter": "icmp or icmp6",
+	"packetLimit": "100"
+}
+
+### Parar captura
+POST {{server}}/capture/stop
+Authorization: Bearer {{token}}
+
+### [400] Interface não autorizada
+POST {{server}}/capture/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+	"interface": "any"
+}
+
+### Camadas de rede
+GET {{server}}/layers
+Authorization: Bearer {{token}}
+
+###############################################################
+### Encerrar sessão (revoga o token: faça login de novo depois)
+###############################################################
+
+### Logout — apaga também os pacotes capturados
+POST {{server}}/auth/logout
+Authorization: Bearer {{token}}
