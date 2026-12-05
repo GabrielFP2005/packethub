@@ -43,10 +43,18 @@ export function validarCampos(
     }
   }
   for (const chave of obrigatorios) {
-    if (typeof dados[chave] !== "string" || dados[chave].length === 0) {
+    const valor = dados[chave];
+    const objetoValido =
+      camposObjeto.includes(chave) &&
+      Boolean(valor) &&
+      typeof valor === "object" &&
+      !Array.isArray(valor);
+    const textoValido = typeof valor === "string" && valor.length > 0;
+    if (!textoValido && !objetoValido) {
       throw new HttpError(400, `O campo ${chave} é obrigatório.`);
     }
-  }
+  }    
+  
   for (const [chave, campo] of Object.entries(dados)) {
     const valido = camposBooleanos.includes(chave)
       ? typeof campo === "boolean"
