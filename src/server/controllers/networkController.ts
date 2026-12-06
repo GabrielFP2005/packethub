@@ -1,5 +1,4 @@
 import type { Request, Response } from "express";
-import type { TLSSocket } from "node:tls";
 import {
   obterEstadoCaptura,
   obterOpcoesCaptura,
@@ -20,31 +19,11 @@ import {
   validarCampos,
 } from "./httpController.js";
 
-function requisicaoSegura(request: Request): boolean {
-  const endereco = request.socket.remoteAddress || "";
-  const local =
-    endereco === "::1" ||
-    endereco === "127.0.0.1" ||
-    endereco.startsWith("127.") ||
-    endereco.startsWith("::ffff:127.");
-  const tlsDireto = Boolean((request.socket as TLSSocket).encrypted);
-  const tlsProxy =
-    process.env.TRUST_PROXY === "true" &&
-    request.headers["x-forwarded-proto"] === "https";
-  return local || tlsDireto || tlsProxy;
-}
-
 function autorizarControleCaptura(request: Request): void {
   if (!obterOpcoesCaptura().enabled) {
     throw new HttpError(
       503,
       "Captura desativada. Configure tcpdump e uma interface autorizada no servidor.",
-    );
-  }
-  if (!requisicaoSegura(request)) {
-    throw new HttpError(
-      403,
-      "O controle remoto da captura exige HTTPS.",
     );
   }
 }

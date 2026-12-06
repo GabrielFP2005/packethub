@@ -160,13 +160,13 @@ Para acessar de outro dispositivo conectado à mesma rede Wi-Fi ou LAN, use o en
 hostname -I
 ```
 
-No outro dispositivo, abra `http://IP_DO_SERVIDOR:8080/login.html` (por exemplo, `http://192.168.1.25:8080/login.html`). Isso permite acessar o painel por HTTP. O controle remoto de captura continuará bloqueado por segurança; sem HTTPS, use `localhost` na própria máquina servidora para iniciar ou parar a captura. Se não conectar, confira se o firewall do computador permite conexões TCP na porta `8080` a partir da rede local. O endereço IP pode mudar; uma reserva DHCP no roteador ajuda a mantê-lo estável.
+No outro dispositivo, abra `http://IP_DO_SERVIDOR:8080/login.html` (por exemplo, `http://192.168.1.25:8080/login.html`). Isso permite acessar o painel e controlar a captura por HTTP na rede local, sem configurar HTTPS ou DNS. Use somente em uma rede confiável e não exponha a porta diretamente à internet. Se não conectar, confira se o firewall do computador permite conexões TCP na porta `8080` a partir da rede local. O endereço IP pode mudar; uma reserva DHCP no roteador ajuda a mantê-lo estável.
 
 #### Nome DNS na rede local
 
 O PacketHub não configura DNS por conta própria. Para usar um nome como `packethub.home.arpa`, crie no roteador uma entrada DNS local apontando esse nome para o IP do computador servidor. Se o roteador não oferecer essa opção, um serviço DNS local, como AdGuard Home ou Pi-hole, pode fornecer o registro; os dispositivos precisam usar esse serviço como DNS. `home.arpa` é destinado a nomes privados de redes domésticas.
 
-Use `http://packethub.home.arpa:8080/login.html` para abrir o painel. O controle remoto da captura permanece indisponível sem HTTPS. Não exponha a porta do PacketHub diretamente à internet.
+Use `http://packethub.home.arpa:8080/login.html` para abrir o painel e controlar a captura pela rede local. Não exponha a porta do PacketHub diretamente à internet.
 
 Para mudar a porta, altere `PORT` no arquivo `.env`.
 
@@ -300,9 +300,9 @@ Ao adicionar uma nova página, mantenha o mesmo fluxo:
 
 ## Captura de tráfego e registro de visitas
 
-A captura real é opcional e fica desativada por padrão. Para habilitá-la, o servidor precisa ter `tcpdump` instalado e permissões de captura concedidas pelo administrador do host. Configure `TCPDUMP_ENABLED=true` e `TCPDUMP_INTERFACES` com uma lista explícita de interfaces autorizadas (por exemplo, `eth0`). Os controles usam a autenticação normal do painel, sem um token adicional de administração; o controle remoto exige HTTPS.
+A captura real é opcional e fica desativada por padrão. Para habilitá-la, o servidor precisa ter `tcpdump` instalado e permissões de captura concedidas pelo administrador do host. Configure `TCPDUMP_ENABLED=true` e `TCPDUMP_INTERFACES` com uma lista explícita de interfaces autorizadas (por exemplo, `eth0`). Os controles usam a autenticação normal do painel, sem um token adicional de administração, e podem ser executados remotamente por HTTP na rede local.
 
-O painel oferece filtros predefinidos (todo tráfego, TCP, UDP, ICMP e DNS); comandos livres não são aceitos. O filtro “todo tráfego” inclui pacotes de protocolos que não tenham decodificação específica no PacketHub, preservando o resumo apresentado pelo tcpdump. O armazenamento de todos os pacotes tem limite de 10 MB (10.000.000 bytes); ao atingir o limite, os registros mais antigos são removidos primeiro, inclusive manuais ou demonstrativos. Esse limite conta os bytes UTF-8 dos campos dos pacotes, não o tamanho total do arquivo SQLite. A captura também para após 1.000 pacotes ou cinco minutos e requer HTTPS para controles remotos. Em implantação atrás de um proxy HTTPS confiável, configure `TRUST_PROXY=true`.
+O painel oferece filtros predefinidos (todo tráfego, TCP, UDP, ICMP e DNS); comandos livres não são aceitos. O filtro “todo tráfego” inclui pacotes de protocolos que não tenham decodificação específica no PacketHub, preservando o resumo apresentado pelo tcpdump. O armazenamento de todos os pacotes tem limite de 10 MB (10.000.000 bytes); ao atingir o limite, os registros mais antigos são removidos primeiro, inclusive manuais ou demonstrativos. Esse limite conta os bytes UTF-8 dos campos dos pacotes, não o tamanho total do arquivo SQLite. A captura também para após 1.000 pacotes ou cinco minutos e pode ser controlada remotamente por HTTP na rede local.
 
 Na lista de pacotes, tráfego capturado com origem ou destino igual ao IP de um host cadastrado recebe destaque azul e o nome do host. A lista de nós combina os registros cadastrados com descoberta automática dos endereços IP válidos encontrados nos pacotes capturados persistidos; nós descobertos aparecem como “Observado”, sem latência ou carga aferidas, e não podem ser editados/excluídos como se fossem cadastros. Um nó cadastrado para o mesmo IP tem precedência. Os protocolos observados na captura são exibidos com suas contagens, incluindo ICMP; sem tráfego capturado correspondente, a tela informa que ainda não há observações.
 

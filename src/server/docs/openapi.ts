@@ -54,8 +54,8 @@ export const openapi = {
       "`Authorization: Bearer <jwt>`. O token vale 1 hora e é revogado no logout. " +
       "Faça login, copie o `token` da resposta e use o botão **Authorize**.\n\n" +
       "**Formato de erro:** `{ \"error\": \"mensagem\" }`.\n\n" +
-      "**Captura:** iniciar e parar a captura só é permitido a partir de `localhost` " +
-      "ou por HTTPS (`403` caso contrário), e exige `TCPDUMP_ENABLED=true` no servidor (`503` caso contrário).",
+      "**Captura:** iniciar e parar a captura exigem autenticação e " +
+      "`TCPDUMP_ENABLED=true` no servidor (`503` caso contrário).",
   },
   servers: [{ url: "/api", description: "Servidor atual" }],
   security: [{ bearerAuth: [] }],
@@ -338,10 +338,6 @@ export const openapi = {
           "200": { description: "Captura iniciada.", content: corpoJson(ref("Capture")) },
           "400": resposta("BadRequest"),
           "401": resposta("Unauthorized"),
-          "403": {
-            description: "Controle remoto exige HTTPS (use localhost no servidor ou HTTPS).",
-            content: corpoJson(ref("Error")),
-          },
           "503": {
             description: "Captura desativada no servidor ou o tcpdump não conseguiu iniciar.",
             content: corpoJson(ref("Error")),
@@ -356,10 +352,6 @@ export const openapi = {
         responses: {
           "200": { description: "Captura parada.", content: corpoJson(ref("Capture")) },
           "401": resposta("Unauthorized"),
-          "403": {
-            description: "Controle remoto exige HTTPS.",
-            content: corpoJson(ref("Error")),
-          },
           "503": {
             description: "Captura desativada no servidor.",
             content: corpoJson(ref("Error")),

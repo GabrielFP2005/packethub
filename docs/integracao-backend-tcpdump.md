@@ -19,7 +19,7 @@ sequenceDiagram
 
     Usuario->>Rotas: POST /api/capture/start
     Rotas->>Controle: autentica e encaminha a requisição
-    Controle->>Controle: valida HTTPS, interface e filtro
+    Controle->>Controle: valida interface e filtro
     Controle->>Captura: iniciarTcpdump(interface, filtro)
     Captura->>TCP: inicia processo com argumentos validados
     TCP-->>Captura: linhas de pacotes em stdout
@@ -41,7 +41,7 @@ sequenceDiagram
 | [package.json](../package.json) | Declara os comandos `npm run setup`, `npm start` e `npm run db:migrate`. |
 | [src/server/server.ts](../src/server/server.ts) | Inicializa o servidor HTTP, prepara o limite de armazenamento e informa os endereços de acesso. Não inicia o `tcpdump`. |
 | [src/server/routes/apiRoutes.ts](../src/server/routes/apiRoutes.ts) | Registra as rotas de captura e pacotes. As rotas abaixo de `apiRouter.use(autenticar)` exigem usuário autenticado. |
-| [src/server/controllers/networkController.ts](../src/server/controllers/networkController.ts) | Valida requisições da captura, aplica a regra de HTTPS para iniciar/parar remotamente e traduz erros para respostas HTTP. |
+| [src/server/controllers/networkController.ts](../src/server/controllers/networkController.ts) | Valida requisições da captura, interfaces e filtros e traduz erros para respostas HTTP. |
 | [src/server/infrastructure/tcpdumpProcess.ts](../src/server/infrastructure/tcpdumpProcess.ts) | Orquestra o processo filho do `tcpdump`, lê e converte a saída, controla os lotes, os limites e a parada da captura. |
 | [src/server/controllers/packetController.ts](../src/server/controllers/packetController.ts) | Atende a API de registros de pacotes, incluindo a listagem dos pacotes capturados. |
 | [src/server/models/packetModel.ts](../src/server/models/packetModel.ts) | Persiste pacotes no banco, marca sua origem e aplica a política de retenção. |
@@ -71,7 +71,7 @@ As rotas principais são:
 | `POST /api/capture/stop` | Para a captura ativa. |
 | `GET /api/packetRecords` | Lista os pacotes registrados. |
 
-As rotas de captura passam pelo middleware de autenticação. Para iniciar ou parar a captura, o controlador também exige uma conexão segura: loopback local ou HTTPS direto/proxy confiável. Por isso, acessar o painel de outro dispositivo via HTTP pode funcionar, mas controlar a captura remotamente por essa conexão retorna `403`.
+As rotas de captura passam pelo middleware de autenticação. Iniciar ou parar a captura não exige HTTPS: o controle pode ser feito pelo navegador autenticado em HTTP pela rede local. Use somente em redes confiáveis e não exponha a porta diretamente à internet.
 
 ### Processo e conversão
 

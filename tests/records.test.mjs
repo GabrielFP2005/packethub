@@ -247,6 +247,28 @@ describe("captura e camadas", () => {
     assert.equal(status, 503);
   });
 
+  it("permite controlar a captura por HTTP remoto autenticado", async () => {
+    const enabledAnterior = process.env.TCPDUMP_ENABLED;
+    const interfacesAnterior = process.env.TCPDUMP_INTERFACES;
+    process.env.TCPDUMP_ENABLED = "true";
+    process.env.TCPDUMP_INTERFACES = "lo";
+    try {
+      const { status, body } = await request(app)
+        .post("/api/capture/stop")
+        .set(auth)
+        .set("X-Forwarded-Proto", "http")
+        .set("X-Forwarded-For", "192.168.1.25");
+
+      assert.equal(status, 200);
+      assert.equal(body.active, false);
+    } finally {
+      if (enabledAnterior === undefined) delete process.env.TCPDUMP_ENABLED;
+      else process.env.TCPDUMP_ENABLED = enabledAnterior;
+      if (interfacesAnterior === undefined) delete process.env.TCPDUMP_INTERFACES;
+      else process.env.TCPDUMP_INTERFACES = interfacesAnterior;
+    }
+  });
+
   it("lista as três camadas padrão", async () => {
     const { status, body } = await request(app).get("/api/layers").set(auth);
 
