@@ -130,6 +130,42 @@ describe("tokens inválidos são recusados", () => {
   });
 });
 
+describe("isolamento entre usuários", () => {
+  it("não permite que outro usuário leia, edite ou exclua nós", async () => {
+    const tokenA = await tokenDe("usuario-a@example.com");
+    const tokenB = await tokenDe("usuario-b@example.com");
+    const authA = { Authorization: `Bearer ${tokenA}` };
+    const authB = { Authorization: `Bearer ${tokenB}` };
+
+    const criado = await request(app).post("/api/nodeRecords").set(authA).send({
+      host: "srv-a", ip: "192.0.2.100", service: "HTTP",
+      latency: "1 ms", load: "5%", status: "Operacional",
+    });
+    assert.equal(criado.status, 201);
+
+    assert.equal((await request(app).get(`/api/nodeRecords/${criado.body.id}`).set(authB)).status, 404);
+    assert.equal((await request(app).patch(`/api/nodeRecords/${criado.body.id}`).set(authB).send({ host: "invadido" })).status, 404);
+    assert.equal((await request(app).delete(`/api/nodeRecords/${criado.body.id}`).set(authB)).status, 404);
+  });
+
+  it("não permite que outro usuário leia, edite ou exclua pacotes", async () => {
+    const tokenA = await tokenDe("pacote-a@example.com");
+    const tokenB = await tokenDe("pacote-b@example.com");
+    const authA = { Authorization: `Bearer ${tokenA}` };
+    const authB = { Authorization: `Bearer ${tokenB}` };
+
+    const criado = await request(app).post("/api/packetRecords").set(authA).send({
+      time: "12:00:00.000", src: "192.0.2.1", dst: "192.0.2.2",
+      protocol: "UDP", info: "isolamento", size: "64 B",
+    });
+    assert.equal(criado.status, 201);
+
+    assert.equal((await request(app).get(`/api/packetRecords/${criado.body.id}`).set(authB)).status, 404);
+    assert.equal((await request(app).patch(`/api/packetRecords/${criado.body.id}`).set(authB).send({ info: "invadido" })).status, 404);
+    assert.equal((await request(app).delete(`/api/packetRecords/${criado.body.id}`).set(authB)).status, 404);
+  });
+});
+
 describe("arquivos estáticos", () => {
   it("serve as páginas HTML", async () => {
     const { status, headers } = await request(app).get("/login.html");

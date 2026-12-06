@@ -52,9 +52,15 @@ export async function aplicarLimiteArmazenamentoPacotes(): Promise<void> {
   await database.$transaction(descartarPacotesMaisAntigos);
 }
 
-export async function listarPacotes(protocolo = ""): Promise<Packet[]> {
+export async function listarPacotes(protocolo = "", userId?: string): Promise<Packet[]> {
+  const filtroUsuario: Prisma.PacketWhereInput | undefined = userId
+    ? { OR: [{ createdByUserId: userId }, { source: "demo" }] }
+    : undefined;
   const pacotes = await database.packet.findMany({
-    where: protocolo ? { protocol: protocolo } : undefined,
+    where: {
+      ...(protocolo ? { protocol: protocolo } : {}),
+      ...filtroUsuario,
+    },
   });
   return pacotes
     .sort((left, right) =>
@@ -70,6 +76,7 @@ export async function listarPacotesPaginados(opcoes: {
   search?: string;
   orderBy?: string;
   direction?: "asc" | "desc";
+  userId?: string;
 }): Promise<{
   data: Packet[];
   recordsTotal: number;
@@ -95,6 +102,9 @@ export async function listarPacotesPaginados(opcoes: {
       { size: { contains: opcoes.search } },
     ];
   }
+  if (opcoes.userId) {
+    where.AND = [{ OR: [{ createdByUserId: opcoes.userId }, { source: "demo" }] }];
+  }
   const orderField = orderBy === "info" ? "infoJson" : orderBy;
   const condicoesSql: Prisma.Sql[] = [];
   if (opcoes.protocol) {
@@ -107,6 +117,9 @@ export async function listarPacotesPaginados(opcoes: {
       dst LIKE ${busca} OR protocol LIKE ${busca} OR
       info_json LIKE ${busca} OR size LIKE ${busca}
     )`);
+  }
+  if (opcoes.userId) {
+    condicoesSql.push(Prisma.sql`(created_by_user_id = ${opcoes.userId} OR source = 'demo')`);
   }
   const whereSql = condicoesSql.length
     ? Prisma.sql`WHERE ${Prisma.join(condicoesSql, " AND ")}`
@@ -123,8 +136,12 @@ export async function listarPacotesPaginados(opcoes: {
   const orderSql = Prisma.raw(orderColumns[orderBy] || orderColumns.id);
   const directionSql = Prisma.raw(opcoes.direction === "asc" ? "ASC" : "DESC");
 
+  const ownerWhere = opcoes.userId
+    ? { OR: [{ createdByUserId: opcoes.userId }, { source: "demo" }] }
+    : undefined;
+
   const [recordsTotal, recordsFiltered, ids, protocolos] = await Promise.all([
-    database.packet.count(),
+    database.packet.count({ where: ownerWhere }),
     database.packet.count({ where }),
     database.$queryRaw<{ id: string }[]>`
       SELECT id FROM packets ${whereSql}
@@ -132,7 +149,9 @@ export async function listarPacotesPaginados(opcoes: {
       LIMIT ${length} OFFSET ${start}
     `,
     database.$queryRaw<{ protocol: string }[]>`
-      SELECT DISTINCT protocol FROM packets ORDER BY protocol
+      SELECT DISTINCT protocol FROM packets
+      WHERE created_by_user_id = ${opcoes.userId ?? ""} OR source = 'demo'
+      ORDER BY protocol
     `,
   ]);
   const pacotes = ids.length
@@ -151,8 +170,15 @@ export async function listarPacotesPaginados(opcoes: {
   };
 }
 
-export async function obterPacote(id: string): Promise<Packet | null> {
-  const pacote = await database.packet.findUnique({ where: { id } });
+export async function obterPacote(id: string, userId?: string): Promise<Packet | null> {
+  const pacote = await database.packet.findFirst({
+    where: {
+      id,
+      ...(userId
+        ? { OR: [{ createdByUserId: userId }, { source: "demo" }] }
+        : {}),
+    },
+  });
   return pacote ? mapearPacote(pacote) : null;
 }
 
@@ -175,7 +201,7 @@ export async function criarPacote(
         size: dados.size,
         dropped: dados.dropped ?? null,
         source: dados.source ?? (userId ? "manual" : "capture"),
-        createdByUserId: userId,
+        createdByUserId: userId ?? null,
       },
     });
     await descartarPacotesMaisAntigos(transaction);
@@ -183,7 +209,7 @@ export async function criarPacote(
   });
 }
 
-export async function criarPacotes(dados: NewPacket[]): Promise<void> {
+export async function criarPacotes(dados: NewPacket[], userId?: string): Promise<void> {
   if (dados.length === 0) return;
 
   await database.$transaction(async (transaction) => {
@@ -201,7 +227,7 @@ export async function criarPacotes(dados: NewPacket[]): Promise<void> {
         size: pacote.size,
         dropped: pacote.dropped ?? null,
         source: pacote.source ?? "capture",
-        createdByUserId: null,
+        createdByUserId: userId,
       })),
     });
     await descartarPacotesMaisAntigos(transaction);
@@ -223,9 +249,12 @@ export async function limparPacotesCapturados(): Promise<number> {
 export async function atualizarPacote(
   id: string,
   alteracoes: Partial<NewPacket>,
+  userId: string,
 ): Promise<Packet | null> {
   return database.$transaction(async (transaction) => {
-    const atual = await transaction.packet.findUnique({ where: { id } });
+    const atual = await transaction.packet.findFirst({
+      where: { id, createdByUserId: userId },
+    });
     if (!atual) return null;
     const atualizado = await transaction.packet.update({
       where: { id },
@@ -248,7 +277,9 @@ export async function atualizarPacote(
   });
 }
 
-export async function excluirPacote(id: string): Promise<boolean> {
-  const resultado = await database.packet.deleteMany({ where: { id } });
+export async function excluirPacote(id: string, userId: string): Promise<boolean> {
+  const resultado = await database.packet.deleteMany({
+    where: { id, createdByUserId: userId },
+  });
   return resultado.count > 0;
 }

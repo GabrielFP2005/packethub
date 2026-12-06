@@ -1,61 +1,153 @@
 # PacketHub
 
-> Aplicação Web para captura, análise visual e inspeção por camadas de pacotes de rede em tempo real.
+> PacketHub é uma aplicação Web full-stack para capturar, filtrar e visualizar pacotes de rede em tempo real pelo navegador.
 
 ## Ideia, Objetivo Principal & Público-Alvo
-- **Ideia & Objetivo:** Criar um "Wireshark na Web" simplificado que permita capturar, filtrar e inspecionar pacotes de rede e seus cabeçalhos por camadas (Modelo OSI/TCP-IP) diretamente pelo navegador.
-- **Público-Alvo:** Administradores de rede, estudantes de TI, analistas de segurança e desenvolvedores que buscam analisar tráfego de rede de forma rápida e acessível sem instalar softwares desktop complexos.
-- **Problema:** A análise de pacotes no terminal via CLI (`tcpdump` / `tshark`) é difícil e exige comandos complexos. Já softwares como o Wireshark exigem instalação local pesada e possuem interfaces poluídas para tarefas rápidas.
-- **Solução & Valor:** O PacketHub oferece uma interface gráfica moderna e responsiva no navegador, organizando a captura em tabelas limpas, filtros de protocolo e um inspetor visual de camadas e payload permitindo realizar a análise dos dados.
+
+- **Ideia & Objetivo:** oferecer uma interface Web para capturas de rede realizadas no servidor Linux, reduzindo a necessidade de interpretar diretamente comandos complexos do `tcpdump`.
+- **Público-Alvo:** estudantes de redes e segurança, administradores de rede e desenvolvedores que precisam inspecionar tráfego em uma rede local.
+- **Problema:** ferramentas tradicionais podem exigir terminal, interpretação técnica de comandos ou instalação de aplicações desktop; a equipe precisava de uma solução acessível pelo navegador para demonstração e operação.
+- **Solução & Valor:** o PacketHub fornece autenticação, filtros de captura, tabela de pacotes, agrupamento por protocolo, nós observados, alertas, relatórios, exportação CSV e persistência SQLite.
 
 ## Benchmarking (Análise Comparativa)
-| Ferramenta | Pontos Fortes | Limitações | Diferencial da Solução |
-| ---------- | ------------- | ---------- | ---------------------- |
-| Wireshark  | Inspeção profunda e suporte a diferentes tipos de protocolos | Aplicação desktop pesada com curva de aprendizado alta | Interface Web moderna, focada e acessível via navegador sem instalações |
-| TShark     | Captura leve de alta performance via linha de comando | Exige domínio de terminal e filtros CLI complexos | Visualização gráfica intuitiva com tabela interativa e painel de inspeção |
-| CloudShark | Análise colaborativa de arquivos PCAP na Web | Solução comercial paga e focada em arquivos estáticos | Aplicação open-source para captura em tempo real e foco didático/operacional |
+
+| Ferramenta | Pontos fortes | Limitações | Diferencial do PacketHub |
+| --- | --- | --- | --- |
+| Wireshark | Inspeção profunda de protocolos e captura ampla | Aplicação desktop pesada e curva de aprendizado maior | Interface web acessível pelo navegador com fluxo operacional simplificado |
+| TShark | Captura leve e adequada à automação | Exige domínio de terminal e sintaxe de filtros | Formulários visuais para captura e filtros, além de tabelas e resumos gráficos |
+| Grafana | Visualização e monitoramento de métricas em tempo real | Normalmente depende de fontes e pipelines adicionais | Integra captura, persistência e apresentação em uma aplicação full-stack enxuta |
+| Zabbix | Monitoramento distribuído e alertas maduros | Instalação e configuração mais complexas | Foco didático em análise de pacotes da rede local |
 
 ## Equipe
-- **Andrei Laureano Cordeiro** - 20251380031 | [GitHub](https://github.com/andreilaureanoc-cpu)
-- **Eduardo William Cavalcante Martins** - 20251380019 | [GitHub](https://github.com/eduardowilliam-oss)
-- **Gabriel Farias Palmeira** - 20251380016 | [GitHub](https://github.com/GabrielIFP2005)
+
+- **Andrei Laureano Cordeiro** — matrícula `20251380031` — [GitHub](https://github.com/andreilaureanoc-cpu)
+- **Eduardo William Cavalcante Martins** — matrícula `20251380019` — [GitHub](https://github.com/eduardowilliam-oss)
+- **Gabriel Farias Palmeira** — matrícula `20251380016` — [GitHub](https://github.com/GabrielIFP2005)
 
 ## Documentação & Recursos
-- **Pitch / Apresentação:** [Link dos slides da proposta](docs/pitch.pdf)
-- **Protótipos / Design:** [Ver protótipos](docs/prototypes/) | [Figma](https://figma.com)
-- **Workflow / Kanban:** [GitHub Projects](https://github.com/orgs/usuario/projects/1)
-- **Documentação do Projeto:** [Ver pasta de documentação](docs/)
+
+- **Documentação técnica:** [Integração do backend com tcpdump](docs/integracao-backend-tcpdump.md)
+- **Documentação da API:** [Swagger/OpenAPI](src/server/docs/openapi.ts) — disponível em `/docs` no ambiente de desenvolvimento e em `/openapi.json` no servidor
+- **Código-fonte:** [Repositório PacketHub](https://github.com/andreilaureanoc-cpu/packethub)
+- **Configuração inicial:** `.env.example`, `npm run setup` e `scripts/setup.mjs`
 
 ## Páginas da Aplicação
-- [Visão geral](index.html)
-- [Nós monitorados](nodes.html)
-- [Pacotes](packets.html)
-- [Protocolos](protocols.html)
-- [Alertas](alerts.html)
-- [Relatórios](reports.html)
+
+- `/login.html` — cadastro e autenticação
+- `/index.html` — visão geral e estado da captura
+- `/nodes.html` — nós monitorados e alertas
+- `/packets.html` — pacotes, filtros e exportação
+- `/protocols.html` — distribuição de protocolos
+- `/reports.html` — métricas e relatório CSV
+- `/alerts.html` — alertas da infraestrutura observada
+
+## Tecnologias Utilizadas
+
+- **Front-end:** HTML, CSS, TypeScript, ECMAScript Modules e componentes manipulados com DOM
+- **Back-end:** Node.js e Express.js
+- **Banco de dados:** SQLite com Prisma ORM e migrations
+- **Autenticação:** JWT, bcrypt para novos hashes e revogação de tokens
+- **Captura de rede:** `tcpdump` em ambiente Linux
+- **Documentação:** Swagger/OpenAPI
+- **Testes:** Node Test Runner e Supertest
+
+## Organização do código
+
+- `src/client/`: interface, modelos de acesso à API, views e controllers.
+- `src/server/routes/`: registro das rotas REST.
+- `src/server/controllers/`: validação e casos de uso da API.
+- `src/server/models/`: consultas e persistência com Prisma.
+- `src/server/middleware/`: autenticação JWT.
+- `src/server/infrastructure/`: banco, criptografia e integração com `tcpdump`.
+- `src/server/views/`: páginas HTML servidas pelo Express.
+- `prisma/schema.prisma`: entidades e relacionamentos do banco.
+- `prisma/migrations/`: evolução do schema Prisma.
+- `tests/`: testes de API, autenticação, segurança e captura.
+
+## Fluxos de dados
+
+### Captura e visualização
+
+1. O usuário autentica-se na página de login.
+2. O servidor valida interface e expressão de filtro.
+3. O processo `tcpdump` captura metadados na interface autorizada.
+4. A aplicação converte as linhas capturadas em registros.
+5. Os pacotes são associados ao usuário que iniciou a captura.
+6. O front-end consulta o estado e atualiza tabelas e relatórios a cada dois segundos.
+
+### Capturas simultâneas
+
+Cada usuário autenticado mantém seu próprio processo, filtro, limite e estado de captura. Isso permite que clientes iniciem filtros diferentes ao mesmo tempo sem substituir a captura de outro usuário. A captura global do banco permanece apenas como estado neutro e de inicialização; o controle ativo é mantido por sessão de usuário.
+
+### Persistência e acesso
+
+O Prisma persiste usuários, tokens revogados, tokens de redefinição, pacotes, nós, camadas, configurações de captura e armazenamento. Os registros não capturados podem ser criados manualmente pelo usuário autenticado.
+
+Consultas de pacotes e nós por usuário recebem o identificador da sessão autenticada. Operações por ID verificam propriedade antes de editar, consultar ou excluir.
+
+## Funcionalidades Implementadas
+
+- [x] Cadastro, login, logout e proteção das rotas da API por JWT
+- [x] Hash bcrypt para novas senhas e compatibilidade temporária com hashes scrypt existentes
+- [x] Isolamento de pacotes e nós entre usuários
+- [x] Captura real opcional via `tcpdump`
+- [x] Filtros predefinidos e filtros personalizados validados
+- [x] Capturas simultâneas com estado independente por usuário
+- [x] Dashboard, nós, pacotes, protocolos, alertas e relatórios
+- [x] Busca, filtros por protocolo e exportação CSV
+- [x] Descoberta automática de nós a partir dos pacotes capturados
+- [x] Swagger/OpenAPI em `/docs` e `/openapi.json`
+- [x] Limite de armazenamento e retenção de registros
+- [x] Testes automatizados de API, autenticação e segurança
+
+## Estratégia para Dados Reais
+
+- **Coleta:** `tcpdump` executado no servidor Linux em uma interface autorizada.
+- **Processamento:** parsing das linhas capturadas em metadados resumidos, sem armazenamento do payload completo.
+- **Persistência:** SQLite administrado pelo Prisma ORM.
+- **Visualização:** API Express consumida pelo front-end em TypeScript.
+- **Limites:** até 1.000 pacotes por captura individual e cinco minutos de duração máxima.
+- **Evolução:** PostgreSQL e atualização em tempo real por SSE ou WebSockets podem ser utilizados caso o projeto cresça além de uma rede local ou do SQLite.
+
+## Testes
+
+```bash
+npm test
+npm run typecheck
+```
+
+A suíte inclui testes de cadastro e login, JWT, rotas protegidas, CRUD, migrations, retenção de pacotes, estatísticas, isolamento entre usuários, segurança, documentação OpenAPI e integração com `tcpdump`.
 
 ## Executar localmente
 
-Esta seção descreve a execução no seu computador físico com Linux, sem o GitHub Codespaces.
+### 1. Atualize o sistema
 
-### 1. Instale o Git, o Node.js e o tcpdump
-
-No Ubuntu, Debian ou distribuições semelhantes:
+Em distribuições Ubuntu ou Debian:
 
 ```bash
 sudo apt update
-sudo apt install git curl tcpdump nodejs npm iproute2 openssl
+sudo apt upgrade -y
 ```
 
-É necessário Node.js 22.5 ou superior. Confira as versões instaladas:
+### 2. Instale os pacotes do sistema
+
+Os pacotes abaixo são necessários para o servidor e para o suporte à configuração da rede:
 
 ```bash
-node --version
-npm --version
-tcpdump --version
+sudo apt install -y git curl openssl iproute2
 ```
 
-Se a versão do Node.js estiver desatualizada, instale o Node.js 24 pelo NVM:
+Para habilitar a captura real de pacotes, instale também:
+
+```bash
+sudo apt install -y tcpdump libcap2-bin
+```
+
+Se você não quiser usar a captura real, pode manter o `tcpdump` desabilitado no `.env`; os demais recursos da aplicação continuam disponíveis.
+
+### 3. Instale o Node.js e o npm
+
+O projeto exige Node.js 22.5 ou superior. Instale o NVM e use uma versão compatível:
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
@@ -64,259 +156,127 @@ nvm install 24
 nvm use 24
 ```
 
-### 2. Baixe o projeto
+Confirme as versões:
 
 ```bash
-cd ~
+node --version
+npm --version
+```
+
+### 4. Baixe o projeto
+
+```bash
 git clone https://github.com/andreilaureanoc-cpu/packethub.git
 cd packethub
 ```
 
-### 3. Instale as dependências
+### 5. Instale as dependências npm
+
+Na pasta do projeto, execute:
 
 ```bash
 npm install
 ```
 
-### 4. Configure o ambiente
+Esse comando instala as dependências declaradas em `package.json`, incluindo Express, Prisma, JWT, bcrypt, Helmet e as ferramentas de testes.
 
-Inicialize o `.env`, gere o `JWT_SECRET` e detecte a interface de rede:
+### 6. Gere o arquivo de configuração
 
 ```bash
 npm run setup
 ```
 
-O script preserva configurações existentes e pergunta se deseja habilitar a captura via `tcpdump`. Responda `s` ou `n`; pressionar Enter mantém o estado atual. A captura só será habilitada se uma interface ativa for detectada.
+Esse comando cria o `.env` a partir de `.env.example`, gera o `JWT_SECRET` quando necessário, detecta uma interface de rede e pergunta se a captura via `tcpdump` deve ser habilitada.
 
-Para a arquitetura e o fluxo técnico do backend, consulte [Integração do Backend com tcpdump](docs/integracao-backend-tcpdump.md).
-
-Exemplo de configuração:
-
-```env
-PORT=8080
-DATABASE_URL=file:../data/packethub.sqlite
-JWT_SECRET=GERADO_PELO_SCRIPT
-
-TCPDUMP_ENABLED=false
-TCPDUMP_INTERFACES=INTERFACE_DETECTADA
-TCPDUMP_PATH=tcpdump
-TRUST_PROXY=false
-```
-
-Se nenhuma interface for detectada automaticamente, consulte as interfaces disponíveis:
-
-```bash
-ip -br addr
-```
-
-O nome poderá ser `eth0`, `enp3s0`, `wlp2s0` ou semelhante.
-
-### 5. Autorize a captura de pacotes
-
-Instale a biblioteca de permissões:
-
-```bash
-sudo apt install libcap2-bin
-```
-
-Conceda ao `tcpdump` somente as permissões necessárias:
-
-```bash
-sudo setcap cap_net_raw,cap_net_admin=eip /usr/bin/tcpdump
-```
-
-Confirme as permissões:
-
-```bash
-getcap /usr/bin/tcpdump
-```
-
-Depois dessa configuração, não será necessário iniciar o PacketHub com `sudo`.
-
-Se não quiser autorizar a captura real, deixe esta opção no `.env`:
-
-```env
-TCPDUMP_ENABLED=false
-TCPDUMP_INTERFACES=
-```
-
-### 6. Inicie o servidor
-
-Com captura habilitada:
+### 7. Inicie o servidor
 
 ```bash
 npm start
 ```
 
-O servidor compila o TypeScript e inicia a aplicação Express e a API REST. Acesse no navegador:
+Acesse:
 
 ```text
 http://localhost:8080/login.html
 ```
 
-Para acessar de outro dispositivo conectado à mesma rede Wi-Fi ou LAN, use o endereço IPv4 do computador que executa o PacketHub. O servidor também mostra os endereços disponíveis ao iniciar. Para consultá-los manualmente:
+Para instalar e iniciar tudo novamente em uma máquina nova, os passos principais são:
 
 ```bash
-hostname -I
+sudo apt update
+sudo apt install -y git curl openssl iproute2 tcpdump libcap2-bin
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+exec bash
+nvm install 24
+nvm use 24
+git clone https://github.com/andreilaureanoc-cpu/packethub.git
+cd packethub
+npm install
+npm run setup
+npm start
 ```
 
-No outro dispositivo, abra `http://IP_DO_SERVIDOR:8080/login.html` (por exemplo, `http://192.168.1.25:8080/login.html`). Isso permite acessar o painel e controlar a captura por HTTP na rede local, sem configurar HTTPS ou DNS. Use somente em uma rede confiável e não exponha a porta diretamente à internet. Se não conectar, confira se o firewall do computador permite conexões TCP na porta `8080` a partir da rede local. O endereço IP pode mudar; uma reserva DHCP no roteador ajuda a mantê-lo estável.
+### Configuração do `.env`
 
-#### Nome DNS na rede local
+O arquivo `.env` pode ser revisado após o comando `npm run setup`:
 
-O PacketHub não configura DNS por conta própria. Para usar um nome como `packethub.home.arpa`, crie no roteador uma entrada DNS local apontando esse nome para o IP do computador servidor. Se o roteador não oferecer essa opção, um serviço DNS local, como AdGuard Home ou Pi-hole, pode fornecer o registro; os dispositivos precisam usar esse serviço como DNS. `home.arpa` é destinado a nomes privados de redes domésticas.
-
-Use `http://packethub.home.arpa:8080/login.html` para abrir o painel e controlar a captura pela rede local. Não exponha a porta do PacketHub diretamente à internet.
-
-Para mudar a porta, altere `PORT` no arquivo `.env`.
-
-### 7. Crie o usuário e teste a aplicação
-
-1. Abra `http://localhost:8080/login.html` na máquina servidora.
-2. Cadastre um usuário.
-3. Entre no painel.
-4. Gere algum tráfego na rede.
-
-Por exemplo:
-
-```bash
-ping 1.1.1.1
-curl https://example.com
+```env
+PORT=8080
+DATABASE_URL=file:../data/packethub.sqlite
+JWT_SECRET=SEGREDO_COM_PELO_MENOS_32_CARACTERES
+TCPDUMP_ENABLED=false
+TCPDUMP_INTERFACES=
+TCPDUMP_PATH=tcpdump
+TRUST_PROXY=false
 ```
 
-Depois, inicie a captura na interface do painel.
+- `PORT`: porta HTTP usada pelo servidor.
+- `DATABASE_URL`: localização do banco SQLite.
+- `JWT_SECRET`: segredo usado para assinar os JWTs.
+- `TCPDUMP_ENABLED`: habilita ou desabilita a captura real.
+- `TCPDUMP_INTERFACES`: lista de interfaces autorizadas, separadas por vírgula.
+- `TCPDUMP_PATH`: executável usado pelo servidor.
+- `TRUST_PROXY`: deve permanecer `false` fora de um proxy reverso configurado.
 
-Para parar o PacketHub, pressione `Ctrl+C` no terminal.
+O servidor não aceita a interface `any`. Informe somente uma interface existente no sistema, como `eth0`, `enp3s0` ou `wlp2s0`.
 
-### Desenvolvimento com atualização automática
+### Habilitar a captura real
 
-Em um terminal, execute a compilação contínua:
-
-```bash
-npm run build:watch
-```
-
-Em outro terminal, execute o servidor com reinício automático:
-
-```bash
-npm run start:watch
-```
-
-Durante uma captura ativa, o painel consulta o estado e atualiza os pacotes a cada dois segundos.
-
-### Testes e validação
-
-Execute os testes de integração da API:
-
-```bash
-npm test
-```
-
-Valide os tipos TypeScript sem gerar arquivos:
-
-```bash
-npm run typecheck
-```
-
-### Problemas comuns
-
-#### Interface não encontrada
-
-Liste as interfaces:
-
-```bash
-ip -br addr
-```
-
-Depois, atualize `TCPDUMP_INTERFACES` no `.env` e reinicie o servidor.
-
-#### Tcpdump não encontra permissões
-
-Confirme que as capabilities foram instaladas:
-
-```bash
-getcap /usr/bin/tcpdump
-```
-
-Caso estejam vazias, execute novamente:
+Instale as permissões necessárias e confirme o resultado:
 
 ```bash
 sudo setcap cap_net_raw,cap_net_admin=eip /usr/bin/tcpdump
+getcap /usr/bin/tcpdump
 ```
 
-#### Nenhum pacote aparece
-
-Teste o `tcpdump` diretamente, substituindo `eth0` pela interface correta:
-
-```bash
-tcpdump -i eth0 -c 5
-```
-
-#### Porta 8080 já está ocupada
-
-Altere a porta no `.env`:
+Depois, configure no `.env`:
 
 ```env
-PORT=3000
+TCPDUMP_ENABLED=true
+TCPDUMP_INTERFACES=INTERFACE_DETECTADA
 ```
 
-Depois, acesse:
+Em seguida, reinicie o servidor:
 
-```text
-http://localhost:3000/login.html
+```bash
+npm start
 ```
 
-Os dados são persistidos em SQLite no arquivo `data/packethub.sqlite` por meio do Prisma Client. O comando `npm start` aplica as migrations em `prisma/migrations/`; `npm run db:migrate` as aplica sem iniciar o servidor. Na primeira inicialização, a camada de infraestrutura cria apenas a configuração neutra da captura e das camadas. O projeto não cria nós ou pacotes fictícios automaticamente. Para usar outro caminho, configure `DATABASE_URL` (o `DATABASE_PATH` continua aceito por compatibilidade).
+Para testar tráfego em outro terminal:
 
-Ao iniciar uma captura, os registros demonstrativos existentes na tabela de pacotes são removidos; o filtro e o histórico mostram apenas os pacotes capturados desde a inicialização da captura. A captura fica desativada por padrão, não usa a interface genérica `any`, aceita expressões de filtro `tcpdump` personalizadas, armazena metadados resumidos e para conforme o limite configurado (até 1.000 pacotes) ou após cinco minutos.
+```bash
+ping 127.0.0.1
+curl https://example.com
+```
 
-O painel exige cadastro ou login em `login.html`. As senhas são armazenadas com scrypt; o servidor assina JWTs de uma hora com `JWT_SECRET`, protege as rotas da API e revoga o token no logout. O navegador mantém o token somente na sessão da aba. O PacketHub não oferece recuperação automática de senha; guarde as credenciais da conta.
+### Comandos úteis
 
-## Organização do código TypeScript
+```bash
+npm run build:watch
+npm run start:watch
+npm run db:migrate
+npm test
+npm run typecheck
+```
 
-O código segue MVC. No cliente, `models/` acessa a API e calcula dados, `views/` renderiza a interface e `controllers/` coordena eventos e fluxo da aplicação. No servidor Express, `views/` contém as páginas HTML, `routes/` encaminha as rotas, `middleware/` autentica JWTs, `controllers/` implementa os casos de uso e centraliza erros, `models/` encapsula as operações Prisma e `infrastructure/` configura banco e autenticação.
-
-### Fluxo recomendado para alterações
-
-- Interfaces HTTP ficam nas páginas `.html` em `src/server/views/` e nos controladores de cliente.
-- Regras de apresentação ficam em `src/client/views/`.
-- Chamadas à API e estado obtido do servidor ficam em `src/client/models/`.
-- Coordenação de eventos fica em `src/client/controllers/`.
-- Rotas REST ficam em `src/server/routes/`.
-- Validação e casos de uso ficam em `src/server/controllers/`.
-- Consultas e regras de persistência ficam em `src/server/models/`, usando o Prisma Client.
-- Banco, autenticação e integração com `tcpdump` ficam em `src/server/infrastructure/`.
-- O schema Prisma fica em `prisma/schema.prisma`; mudanças devem gerar migrations em `prisma/migrations/`. As migrations antigas em `src/server/migrations/` são mantidas somente para atualizar bancos de versões anteriores.
-
-Ao adicionar uma nova página, mantenha o mesmo fluxo:
-
-1. Adicione o HTML da página.
-2. Conecte-a ao `applicationController.ts` ou crie um controlador dedicado.
-3. Coloque chamadas HTTP em `src/client/models/`.
-4. Implemente a renderização em `src/client/views/`.
-5. Exponha a operação em uma rota de `src/server/routes/apiRoutes.ts`.
-6. Valide os dados em `src/server/controllers/`.
-7. Execute consultas em `src/server/models/`.
-
-## Captura de tráfego e registro de visitas
-
-A captura real é opcional e fica desativada por padrão. Para habilitá-la, o servidor precisa ter `tcpdump` instalado e permissões de captura concedidas pelo administrador do host. Configure `TCPDUMP_ENABLED=true` e `TCPDUMP_INTERFACES` com uma lista explícita de interfaces autorizadas (por exemplo, `eth0`). Os controles usam a autenticação normal do painel, sem um token adicional de administração, e podem ser executados remotamente por HTTP na rede local.
-
-O painel oferece filtros predefinidos (todo tráfego, TCP, UDP, ICMP e DNS); comandos livres não são aceitos. O filtro “todo tráfego” inclui pacotes de protocolos que não tenham decodificação específica no PacketHub, preservando o resumo apresentado pelo tcpdump. O armazenamento de todos os pacotes tem limite de 10 MB (10.000.000 bytes); ao atingir o limite, os registros mais antigos são removidos primeiro, inclusive manuais ou demonstrativos. Esse limite conta os bytes UTF-8 dos campos dos pacotes, não o tamanho total do arquivo SQLite. A captura também para após 1.000 pacotes ou cinco minutos e pode ser controlada remotamente por HTTP na rede local.
-
-Na lista de pacotes, tráfego capturado com origem ou destino igual ao IP de um host cadastrado recebe destaque azul e o nome do host. A lista de nós combina os registros cadastrados com descoberta automática dos endereços IP válidos encontrados nos pacotes capturados persistidos; nós descobertos aparecem como “Observado”, sem latência ou carga aferidas, e não podem ser editados/excluídos como se fossem cadastros. Um nó cadastrado para o mesmo IP tem precedência. Os protocolos observados na captura são exibidos com suas contagens, incluindo ICMP; sem tráfego capturado correspondente, a tela informa que ainda não há observações.
-
-Cada carregamento de página HTML registra uma visita na tabela `access_logs` com endereço IP, User-Agent e página. Esses registros são removidos após um dia. Esse log não autentica nem identifica uma pessoa por si só.
-
-## Funcionalidades Planejadas (Features)
-- [x] Visualização de métricas de pacotes, nós monitorados e status de servidores a partir dos dados do servidor
-- [x] Layout responsivo para as telas do sistema (Dashboard, Nós, Alertas e Configurações)
-- [x] Filtro e busca dinâmica por IP, host, serviço e status dos nós
-- [x] API REST local com persistência SQLite para pacotes, nós, captura e camadas
-- [x] Autenticação e controle de acesso de operadores de rede (Cadastro/Login/Logout com JWT)
-- [x] Exportação de pacotes e relatórios em CSV
-- [ ] Histórico persistente e notificações externas de falhas de serviço
-
-## Estratégia para Obtenção de Dados Reais (Hipóteses Técnicas)
-- **Fontes de Dados & Coleta:** Execução do utilitário `tshark` (ou `tcpdump`) em segundo plano no servidor Linux capturando pacotes na interface de rede e exportando o tráfego diretamente em formato JSON estruturado (`tshark -T json -i any`).
-- **Armazenamento & API:** A API REST local já persiste os dados em SQLite. Como evolução, a captura com `tshark` poderá transmitir pacotes em tempo real via WebSockets/SSE e ampliar o histórico armazenado.
+Os dados persistidos ficam em `data/packethub.sqlite`. O Prisma usa `prisma/schema.prisma` e aplica migrations em `prisma/migrations/`.

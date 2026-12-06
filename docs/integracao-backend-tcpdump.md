@@ -16,15 +16,16 @@ sequenceDiagram
     participant Pacotes as packetModel
     participant Estado as captureModel
     participant DB as SQLite / Prisma
+    participant Sessao as capturasPorUsuario
 
     Usuario->>Rotas: POST /api/capture/start
     Rotas->>Controle: autentica e encaminha a requisição
     Controle->>Controle: valida interface e filtro
-    Controle->>Captura: iniciarTcpdump(interface, filtro)
+    Controle->>Captura: iniciarTcpdump(userId, interface, filtro, limite)
     Captura->>TCP: inicia processo com argumentos validados
     TCP-->>Captura: linhas de pacotes em stdout
     Captura->>Captura: converte cada linha em metadados
-    Captura->>Pacotes: envia lotes de pacotes
+    Captura->>Pacotes: cria lotes com createdByUserId = userId
     Pacotes->>DB: grava registros com origem capture
     Captura->>Estado: atualiza interface, filtro, duração e estado
     Estado->>DB: persiste estado da captura
@@ -71,7 +72,9 @@ As rotas principais são:
 | `POST /api/capture/stop` | Para a captura ativa. |
 | `GET /api/packetRecords` | Lista os pacotes registrados. |
 
-As rotas de captura passam pelo middleware de autenticação. Iniciar ou parar a captura não exige HTTPS: o controle pode ser feito pelo navegador autenticado em HTTP pela rede local. Use somente em redes confiáveis e não exponha a porta diretamente à internet.
+Todas as rotas de captura passam pelo middleware de autenticação. O identificador do usuário autenticado é enviado às funções de início, consulta e parada, impedindo que uma conta controle o processo ativo de outra conta.
+
+Iniciar ou parar a captura não exige HTTPS por si só: o controle pode ser feito pelo navegador autenticado em HTTP pela rede local. Use somente em redes confiáveis e não exponha a porta diretamente à Internet.
 
 ### Processo e conversão
 
@@ -81,11 +84,11 @@ As sugestões incluídas no painel são:
 
 | Identificador | Expressão aplicada ao tcpdump |
 | --- | --- |
-| `all` | Sem expressão adicional |
+| vazio (`""`) | Sem expressão adicional: todo o tráfego |
 | `tcp` | `tcp` |
 | `udp` | `udp` |
-| `icmp` | `icmp or icmp6` |
-| `dns` | `port 53` |
+| `icmp or icmp6` | ICMP e ICMPv6 |
+| `port 53` | DNS na porta 53 |
 
 Os argumentos comuns incluem `-n` para evitar resolução de nomes, `-l` para saída linha a linha, `-tttt` para timestamp e `-s 96` para limitar o tamanho de captura por pacote. O backend aguarda a confirmação `listening on` antes de informar que a captura iniciou. Erros de permissão, interface inexistente ou executável ausente são tratados como falhas de inicialização.
 
@@ -93,17 +96,32 @@ O parser `converterLinhaTcpdump` extrai horário, origem, destino, protocolo, in
 
 ### Persistência e encerramento
 
-Pacotes capturados recebem `source: "capture"` e são gravados em lotes de até 50. O `tcpdump` encerra ao atingir a quantidade configurada (no máximo 1.000); o backend também impõe um teto de 1.000 pacotes e uma duração máxima de 5 minutos. O encerramento normal envia `SIGINT`; se o processo não fechar em até 2 segundos, o backend tenta `SIGTERM`. A fila de gravação é aguardada antes de finalizar o estado.
+Os pacotes capturados recebem `source: "capture"` e `createdByUserId` com o identificador do usuário que iniciou o processo. O backend reúne linhas em lotes de até 50 registros e usa `createMany` dentro de uma transação Prisma.
 
-O modelo `Capture` guarda interface, filtro, comando informativo, duração e estado ativo. Ao reiniciar o backend, um estado ativo antigo é normalizado para inativo, pois o processo filho anterior já não existe. O armazenamento de pacotes tem limite de 10.000.000 bytes; os registros mais antigos são removidos para abrir espaço.
+Cada sessão interrompe o próprio processo ao atingir o limite solicitado, sem interromper capturas de outros usuários. O valor máximo é 1.000 pacotes e existe um temporizador máximo de cinco minutos por captura. O encerramento normal envia `SIGINT`; se o processo não fechar em até dois segundos, o backend tenta `SIGTERM`.
+
+A fila de persistência da mesma sessão é aguardada antes de finalizar o estado. `finalizarCaptura` zera o processo ativo, limpa temporizadores e remove da memória interface, filtro e comando da sessão. A captura não apaga os pacotes capturados de outros usuários no logout.
+
+A entidade global `Capture` continua armazenada no SQLite, mas o estado efetivo de capturas simultâneas é mantido em `capturasPorUsuario`. Ao reiniciar o backend, estados antigos são normalizados para inativos.
+
+O armazenamento global possui limite de 10.000.000 bytes. Ao alcançar o limite, os registros mais antigos são removidos primeiro antes da criação de novos pacotes.
+
+## Estado atual da integração
+
+A implementação atual usa uma captura independente para cada usuário autenticado. Cada entrada em `capturasPorUsuario` guarda o processo, tempo de início, temporizador, pacotes pendentes, fila de persistência e limite da sessão correspondente ao `userId` do JWT.
+
+Usuários diferentes podem iniciar processos separados, com interfaces ou filtros diferentes. A captura não é cancelada quando outra conta faz logout. Ao iniciar uma captura, o PacketHub remove registros demonstrativos antigos; os pacotes novos são associados ao usuário por meio de `createdByUserId`.
+
+A entidade global `Capture` continua existindo no banco, mas não representa o processo ativo individual de forma completa. Ela funciona como configuração neutra do servidor e estado persistido legado. Interface, filtro, duração e processo ativo efetivo são acompanhados em memória por usuário.
 
 ## Demonstração resumida
 
 1. Execute `npm run setup` e habilite o `tcpdump` quando perguntado.
 2. Confira se a interface está presente em `TCPDUMP_INTERFACES` e se o executável tem permissões de captura.
-3. Inicie o servidor com `npm start` e autentique-se no painel.
-4. Escolha a interface, digite uma expressão de filtro e defina o limite; o backend inicia o processo, converte a saída e grava os pacotes no SQLite.
-5. Consulte os pacotes e o estado da captura pela API/painel; encerre a captura e observe o estado persistido como inativo.
+3. Inicie o servidor com `npm start` e autentique contas diferentes no painel.
+4. Escolha interfaces e filtros em cada conta; o backend inicia processos independentes associados aos respectivos `userId`.
+5. Consulte os pacotes pela API ou pelo painel de cada usuário; os registros capturados ficam separados por propriedade.
+6. Pare uma captura e confirme que a outra continua ativa e que os pacotes não são apagados.
 
 > A captura enxerga o tráfego disponível para a interface e para as permissões do processo no computador servidor. Ela não captura o tráfego privado de outros dispositivos apenas por eles acessarem o site.
 

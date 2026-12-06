@@ -48,7 +48,7 @@ test("Express API registration, JWT protection, persistence, logout and errors",
     const storedUser = await database.user.findUniqueOrThrow({
       where: { id: session.user.id },
     });
-    assert.match(storedUser.passwordHash, /^scrypt\$/);
+    assert.match(storedUser.passwordHash, /^bcrypt\$/);
     assert.equal(storedUser.passwordHash.includes("correct-horse-42"), false);
     assert.equal(
       Number(
@@ -295,7 +295,7 @@ setInterval(() => {}, 1000);
     assert.equal(response.status, 204);
     assert.equal(
       await database.packet.count({ where: { source: "capture" } }),
-      0,
+      1,
     );
     assert.equal(
       await database.packet.count({ where: { source: "manual" } }),

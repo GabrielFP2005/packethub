@@ -27,14 +27,14 @@ describe("POST /api/auth/register", () => {
     // O que mais importa neste teste: a senha não pode voltar na resposta.
     const texto = JSON.stringify(body);
     assert.equal(texto.includes(senha), false);
-    assert.equal(texto.includes("scrypt$"), false);
+    assert.equal(texto.includes("bcrypt$"), false);
     assert.equal("password" in body.user, false);
     assert.equal("passwordHash" in body.user, false);
 
     const usuario = await database.user.findUniqueOrThrow({
       where: { email: "nova@example.com" },
     });
-    assert.match(usuario.passwordHash, /^scrypt\$/);
+    assert.match(usuario.passwordHash, /^bcrypt\$/);
     assert.equal(usuario.passwordHash.includes(senha), false);
   });
 

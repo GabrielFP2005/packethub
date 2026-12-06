@@ -7,8 +7,8 @@ import {
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
 import { HttpError } from "../controllers/httpController.js";
+import bcrypt from "bcryptjs";
 
-const scrypt = promisify(scryptCallback);
 const tamanhoHash = 64;
 
 export type AuthUser = {
@@ -35,29 +35,36 @@ export function obterJwtSecret(): string {
 }
 
 export async function gerarHashSenha(senha: string): Promise<string> {
-  const salt = randomBytes(16).toString("hex");
-  const hash = (await scrypt(senha, salt, tamanhoHash)) as Buffer;
-  return `scrypt$${salt}$${hash.toString("hex")}`;
+  const hash = await bcrypt.hash(senha, 12);
+  return `bcrypt$${hash}`;
 }
 
 export async function verificarSenha(
   senha: string,
   registro: string,
 ): Promise<boolean> {
-  const [algoritmo, salt, hashHex, ...extras] = registro.split("$");
-  if (
-    algoritmo !== "scrypt" ||
-    !salt ||
-    !hashHex ||
-    extras.length > 0 ||
-    !/^[a-f0-9]{32}$/.test(salt) ||
-    !/^[a-f0-9]{128}$/.test(hashHex)
-  ) {
-    return false;
+  if (registro.startsWith("bcrypt$")) {
+    return bcrypt.compare(senha, registro.slice("bcrypt$".length));
   }
-  const esperado = Buffer.from(hashHex, "hex");
-  const recebido = (await scrypt(senha, salt, esperado.length)) as Buffer;
-  return timingSafeEqual(recebido, esperado);
+
+  if (registro.startsWith("scrypt$")) {
+    const [algoritmo, salt, hashHex, ...extras] = registro.split("$");
+    if (
+      algoritmo !== "scrypt" ||
+      !salt ||
+      !hashHex ||
+      extras.length > 0 ||
+      !/^[a-f0-9]{32}$/.test(salt) ||
+      !/^[a-f0-9]{128}$/.test(hashHex)
+    ) {
+      return false;
+    }
+    const esperado = Buffer.from(hashHex, "hex");
+    const recebido = (await scrypt(senha, salt, esperado.length)) as Buffer;
+    return timingSafeEqual(recebido, esperado);
+  } else {
+    return bcrypt.compare(senha, registro);
+  }
 }
 
 export function gerarJwt(usuario: AuthUser): string {
@@ -113,3 +120,5 @@ export function validarJwt(token: string): AuthClaims {
     authVersion,
   };
 }
+
+const scrypt = promisify(scryptCallback);

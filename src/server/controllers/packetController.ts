@@ -25,8 +25,10 @@ export async function controlarPacotes(
   id: string | null,
   url: URL,
 ): Promise<void> {
+  const userId = response.locals.authUser.id;
+
   if (request.method === "GET") {
-    const pacote = id ? await obterPacote(id) : null;
+    const pacote = id ? await obterPacote(id, userId) : null;
     if (id && !pacote) throw new HttpError(404, "Pacote não encontrado.");
     if (!id && url.searchParams.has("length")) {
       const inteiroOuPadrao = (valor: string | null, padrao: number) => {
@@ -40,6 +42,7 @@ export async function controlarPacotes(
         search: url.searchParams.get("search") || undefined,
         orderBy: url.searchParams.get("orderBy") || undefined,
         direction: url.searchParams.get("direction") === "asc" ? "asc" : "desc",
+        userId,
       });
       responderJson(response, 200, {
         draw: inteiroOuPadrao(url.searchParams.get("draw"), 0),
@@ -52,7 +55,7 @@ export async function controlarPacotes(
       200,
       id
         ? pacote
-        : await listarPacotes(url.searchParams.get("protocol") || ""),
+        : await listarPacotes(url.searchParams.get("protocol") || "", userId),
     );
     return;
   }
@@ -79,13 +82,13 @@ export async function controlarPacotes(
       ["dropped"],
       ["info"],
     ) as Partial<NewPacket>;
-    const pacote = await atualizarPacote(id, alteracoes);
+    const pacote = await atualizarPacote(id, alteracoes, userId);
     if (!pacote) throw new HttpError(404, "Pacote não encontrado.");
     responderJson(response, 200, pacote);
     return;
   }
   if (request.method === "DELETE" && id) {
-    if (!(await excluirPacote(id))) throw new HttpError(404, "Pacote não encontrado.");
+    if (!(await excluirPacote(id, userId))) throw new HttpError(404, "Pacote não encontrado.");
     responderJson(response, 200, {});
     return;
   }

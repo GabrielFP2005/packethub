@@ -51,11 +51,11 @@ function descobrirNos(
     .sort((left, right) => left.ip.localeCompare(right.ip));
 }
 
-export async function listarNos(): Promise<NodeRecord[]> {
+export async function listarNos(userId: string): Promise<NodeRecord[]> {
   const [nos, pacotesCapturados] = await Promise.all([
-    database.node.findMany(),
+    database.node.findMany({ where: { createdByUserId: userId } }),
     database.packet.findMany({
-      where: { source: "capture" },
+      where: { source: "capture", createdByUserId: userId },
       select: { src: true, dst: true, protocol: true },
     }),
   ]);
@@ -68,8 +68,8 @@ export async function listarNos(): Promise<NodeRecord[]> {
   ];
 }
 
-export async function obterNo(id: string): Promise<NodeRecord | null> {
-  return database.node.findUnique({ where: { id } });
+export async function obterNo(id: string, userId: string): Promise<NodeRecord | null> {
+  return database.node.findFirst({ where: { id, createdByUserId: userId } });
 }
 
 export async function criarNo(
@@ -89,15 +89,20 @@ export async function criarNo(
 export async function atualizarNo(
   id: string,
   alteracoes: Partial<NewNode>,
+  userId: string,
 ): Promise<NodeRecord | null> {
   return database.$transaction(async (transaction) => {
-    const atual = await transaction.node.findUnique({ where: { id } });
+    const atual = await transaction.node.findFirst({
+      where: { id, createdByUserId: userId },
+    });
     if (!atual) return null;
     return transaction.node.update({ where: { id }, data: alteracoes });
   });
 }
 
-export async function excluirNo(id: string): Promise<boolean> {
-  const resultado = await database.node.deleteMany({ where: { id } });
+export async function excluirNo(id: string, userId: string): Promise<boolean> {
+  const resultado = await database.node.deleteMany({
+    where: { id, createdByUserId: userId },
+  });
   return resultado.count > 0;
 }

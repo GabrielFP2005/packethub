@@ -27,17 +27,44 @@ const duracaoParadaMs = 2000;
 
 type TcpdumpChild = ChildProcessByStdio<null, Readable, Readable>;
 
-let processoCaptura: TcpdumpChild | null = null;
-let inicioCaptura: number | null = null;
-let temporizadorLimite: ReturnType<typeof setTimeout> | null = null;
-let totalPacotesCapturados = 0;
-let totalPacotesEnfileirados = 0;
-let pacotesPendentes: NewPacket[] = [];
-let filaPersistenciaPacotes = Promise.resolve();
-let finalizacaoCaptura: Promise<void> | null = null;
+type CapturaUsuario = {
+  processo: TcpdumpChild | null;
+  inicio: number | null;
+  temporizadorLimite: ReturnType<typeof setTimeout> | null;
+  totalPacotesCapturados: number;
+  totalPacotesEnfileirados: number;
+  pacotesPendentes: NewPacket[];
+  filaPersistenciaPacotes: Promise<void>;
+  finalizacaoCaptura: Promise<void> | null;
+  limiteSolicitado: number;
+  interfaceRede: string;
+  filtro: string;
+  comando: string;
+};
 
-export class TcpdumpError extends Error {}
-export class TcpdumpFilterError extends TcpdumpError {}
+const capturasPorUsuario = new Map<string, CapturaUsuario>();
+
+function obterCapturaUsuario(userId: string): CapturaUsuario {
+  let captura = capturasPorUsuario.get(userId);
+  if (!captura) {
+    captura = {
+      processo: null,
+      inicio: null,
+      temporizadorLimite: null,
+      totalPacotesCapturados: 0,
+      totalPacotesEnfileirados: 0,
+      pacotesPendentes: [],
+      filaPersistenciaPacotes: Promise.resolve(),
+      finalizacaoCaptura: null,
+      limiteSolicitado: limitePacotes,
+      interfaceRede: "",
+      filtro: "all",
+      comando: "tcpdump (desativado)",
+    };
+    capturasPorUsuario.set(userId, captura);
+  }
+  return captura;
+}
 
 function listarInterfacesPermitidas(): string[] {
   const disponiveis = networkInterfaces();
@@ -79,22 +106,38 @@ export function validarLimitePacotesCaptura(limite: number): boolean {
   return Number.isInteger(limite) && limite >= 1 && limite <= limitePacotes;
 }
 
-export async function obterEstadoCaptura(): Promise<Capture> {
-  const captura = await obterCaptura();
-  if (!processoCaptura || inicioCaptura === null) return captura;
+export async function obterEstadoCaptura(userId: string): Promise<Capture> {
+  const { processo, inicio } = obterCapturaUsuario(userId);
+  if (!processo || inicio === null) {
+    return {
+      interface: "",
+      command: "tcpdump (desativado)",
+      duration: "00:00:00",
+      filter: "all",
+      active: false,
+    };
+  }
+  const captura = obterCapturaUsuario(userId);
   return {
-    ...captura,
-    duration: formatarDuracao(Date.now() - inicioCaptura),
+    interface: captura.interfaceRede,
+    command: captura.comando,
+    duration: formatarDuracao(Date.now() - inicio),
+    filter: captura.filtro,
     active: true,
   };
 }
 
 export async function iniciarTcpdump(
+  userId: string,
   interfaceRede: string,
   filtro: string,
   limite: number,
 ): Promise<Capture> {
-  if (finalizacaoCaptura) await finalizacaoCaptura;
+  const capturaUsuario = obterCapturaUsuario(userId);
+  const processo = capturaUsuario.processo;
+  const finalizacaoExistente = capturaUsuario.finalizacaoCaptura;
+
+  if (finalizacaoExistente) await finalizacaoExistente;
   if (!validarInterfaceCaptura(interfaceRede)) {
     throw new TcpdumpError("A captura não está habilitada para essa interface.");
   }
@@ -104,7 +147,7 @@ export async function iniciarTcpdump(
   if (!validarLimitePacotesCaptura(limite)) {
     throw new TcpdumpError("O limite deve estar entre 1 e 1000 pacotes.");
   }
-  if (processoCaptura) throw new TcpdumpError("Já existe uma captura em andamento.");
+  if (processo) throw new TcpdumpError("Já existe uma captura em andamento.");
 
   const args = [
     "-n",
@@ -119,19 +162,25 @@ export async function iniciarTcpdump(
     ...(filtro ? [filtro] : []),
   ];
   const executavel = process.env.TCPDUMP_PATH || "tcpdump";
-  const processo = spawn(executavel, args, {
+  const processoNovo = spawn(executavel, args, {
     shell: false,
     stdio: ["ignore", "pipe", "pipe"],
   });
 
-  processoCaptura = processo;
-  inicioCaptura = Date.now();
-  totalPacotesCapturados = 0;
-  totalPacotesEnfileirados = 0;
-  pacotesPendentes = [];
-  filaPersistenciaPacotes = Promise.resolve();
-  finalizacaoCaptura = null;
-  lerSaidaTcpdump(processo);
+  capturaUsuario.processo = processoNovo;
+  capturaUsuario.inicio = Date.now();
+  capturaUsuario.totalPacotesCapturados = 0;
+  capturaUsuario.totalPacotesEnfileirados = 0;
+  capturaUsuario.pacotesPendentes = [];
+  capturaUsuario.filaPersistenciaPacotes = Promise.resolve();
+  capturaUsuario.finalizacaoCaptura = null;
+  capturaUsuario.limiteSolicitado = limite;
+  const expressaoVisivel = filtro ? ` ${JSON.stringify(filtro)}` : "";
+  const command = `tcpdump -n -l -tttt -i ${interfaceRede} -s 96 -c ${limite}${expressaoVisivel}`;
+  capturaUsuario.interfaceRede = interfaceRede;
+  capturaUsuario.filtro = filtro;
+  capturaUsuario.comando = command;
+  lerSaidaTcpdump(processoNovo, userId);
   let inicializado = false;
   let mensagemErro = "";
   const pronto = new Promise<void>((resolve, reject) => {
@@ -149,8 +198,8 @@ export async function iniciarTcpdump(
       clearTimeout(temporizadorInicializacao);
       reject(filtroInvalido ? new TcpdumpFilterError(mensagem) : new TcpdumpError(mensagem));
     };
-    processo.once("spawn", () => {
-      processo.stderr.on("data", (parte: Buffer) => {
+    processoNovo.once("spawn", () => {
+      processoNovo.stderr.on("data", (parte: Buffer) => {
         const mensagem = parte.toString("utf8").trim();
         if (!mensagem) return;
         console.error("tcpdump:", mensagem);
@@ -168,17 +217,17 @@ export async function iniciarTcpdump(
         }
       });
     });
-    processo.once("error", (erro) => {
+    processoNovo.once("error", (erro) => {
       if (inicializado) {
         console.error("Falha no processo tcpdump:", erro);
       } else {
         falhar(`Não foi possível iniciar tcpdump: ${erro.message}`);
       }
-      void finalizarCaptura(processo).catch((erro) =>
+      void finalizarCaptura(processoNovo, userId).catch((erro) =>
         console.error("Não foi possível atualizar o estado da captura:", erro),
       );
     });
-    processo.once("close", (codigo, sinal) => {
+    processoNovo.once("close", (codigo, sinal) => {
       if (!inicializado) {
         falhar(
           mensagemErro ||
@@ -187,7 +236,7 @@ export async function iniciarTcpdump(
       } else if (codigo !== 0 && sinal !== "SIGINT" && sinal !== "SIGTERM") {
         console.error(`tcpdump encerrou com código ${codigo ?? "desconhecido"}.`);
       }
-      void finalizarCaptura(processo).catch((erro) =>
+      void finalizarCaptura(processoNovo, userId).catch((erro) =>
         console.error("Não foi possível atualizar o estado da captura:", erro),
       );
     });
@@ -196,43 +245,48 @@ export async function iniciarTcpdump(
   try {
     await pronto;
   } catch (erro) {
-    processo.kill("SIGTERM");
-    await finalizarCaptura(processo);
+    processoNovo.kill("SIGTERM");
+    await finalizarCaptura(processoNovo, userId);
     throw erro;
   }
 
   if (
-    processo.exitCode !== null ||
-    processo.signalCode !== null ||
-    processoCaptura !== processo
+    processoNovo.exitCode !== null ||
+    processoNovo.signalCode !== null ||
+    capturaUsuario.processo !== processoNovo
   ) {
-    await finalizarCaptura(processo);
+    await finalizarCaptura(processoNovo, userId);
     throw new TcpdumpError("tcpdump encerrou antes de iniciar a captura.");
   }
 
   await limparPacotesDemonstrativos();
 
-  const expressaoVisivel = filtro ? ` ${JSON.stringify(filtro)}` : "";
-  const command = `tcpdump -n -l -tttt -i ${interfaceRede} -s 96 -c ${limite}${expressaoVisivel}`;
-  temporizadorLimite = setTimeout(() => {
-    void pararTcpdump().catch((erro) =>
+  capturaUsuario.temporizadorLimite = setTimeout(() => {
+    void pararTcpdump(userId).catch((erro) =>
       console.error("Não foi possível parar a captura:", erro),
     );
   }, duracaoMaximaMs);
-  return atualizarCaptura({
+  return {
     interface: interfaceRede,
-    command,
+    command: capturaUsuario.comando,
     duration: "00:00:00",
     filter: filtro,
     active: true,
-  });
+  };
 }
 
-export async function pararTcpdump(): Promise<Capture> {
-  const processo = processoCaptura;
+export async function pararTcpdump(userId: string): Promise<Capture> {
+  const capturaUsuario = obterCapturaUsuario(userId);
+  const { processo } = capturaUsuario;
   if (!processo) {
-    if (finalizacaoCaptura) await finalizacaoCaptura;
-    return obterCaptura();
+    if (capturaUsuario.finalizacaoCaptura) await capturaUsuario.finalizacaoCaptura;
+    return {
+      interface: "",
+      command: "tcpdump (desativado)",
+      duration: "00:00:00",
+      filter: "all",
+      active: false,
+    };
   }
 
   const encerrado = new Promise<void>((resolve) => {
@@ -244,57 +298,61 @@ export async function pararTcpdump(): Promise<Capture> {
     processo.once("close", concluir);
     processo.kill("SIGINT");
     temporizador = setTimeout(() => {
-      if (processoCaptura === processo) processo.kill("SIGTERM");
+      if (capturaUsuario.processo === processo) processo.kill("SIGTERM");
       concluir();
     }, duracaoParadaMs);
   });
   await encerrado;
-  await filaPersistenciaPacotes;
-  await finalizarCaptura(processo);
-  return obterCaptura();
+  await capturaUsuario.filaPersistenciaPacotes;
+  await finalizarCaptura(processo, userId);
+  return {
+    interface: "",
+    command: "tcpdump (desativado)",
+    duration: "00:00:00",
+    filter: "all",
+    active: false,
+  };
 }
 
 function lerSaidaTcpdump(
   processo: TcpdumpChild,
+  userId: string,
 ): void {
   let buffer = "";
   const descarregarLote = () => {
-    if (pacotesPendentes.length === 0) return;
-    const lote = pacotesPendentes;
-    pacotesPendentes = [];
-    filaPersistenciaPacotes = filaPersistenciaPacotes
+    const capturaUsuario = obterCapturaUsuario(userId);
+    if (capturaUsuario.pacotesPendentes.length === 0) return;
+    const lote = capturaUsuario.pacotesPendentes;
+    capturaUsuario.pacotesPendentes = [];
+    capturaUsuario.filaPersistenciaPacotes = capturaUsuario.filaPersistenciaPacotes
       .then(async () => {
-        await criarPacotes(lote);
-        totalPacotesCapturados += lote.length;
-        if (totalPacotesCapturados >= limitePacotes) {
-          void pararTcpdump().catch((erro) =>
+        await criarPacotes(lote, userId);
+        capturaUsuario.totalPacotesCapturados += lote.length;
+        if (capturaUsuario.totalPacotesCapturados >= capturaUsuario.limiteSolicitado) {
+          void pararTcpdump(userId).catch((erro) =>
             console.error("Não foi possível parar a captura:", erro),
           );
         }
       })
       .catch((erro: unknown) => {
         console.error("Não foi possível salvar metadados dos pacotes:", erro);
-        void pararTcpdump().catch((erro) =>
+        void pararTcpdump(userId).catch((erro) =>
           console.error("Não foi possível parar a captura:", erro),
         );
       });
   };
   const processarLinha = (linha: string) => {
-    if (totalPacotesEnfileirados >= limitePacotes) return;
+    const capturaUsuario = obterCapturaUsuario(userId);
+    if (capturaUsuario.totalPacotesEnfileirados >= capturaUsuario.limiteSolicitado) return;
     const pacote = converterLinhaTcpdump(linha);
     if (!pacote) return;
-    pacotesPendentes.push({ ...pacote, source: "capture" });
-    totalPacotesEnfileirados += 1;
+    capturaUsuario.pacotesPendentes.push({ ...pacote, source: "capture" });
+    capturaUsuario.totalPacotesEnfileirados += 1;
     if (
-      pacotesPendentes.length >= tamanhoLotePacotes ||
-      totalPacotesEnfileirados >= limitePacotes
+      capturaUsuario.pacotesPendentes.length >= tamanhoLotePacotes ||
+      capturaUsuario.totalPacotesEnfileirados >= capturaUsuario.limiteSolicitado
     ) {
       descarregarLote();
-    }
-    if (totalPacotesEnfileirados >= limitePacotes) {
-      void pararTcpdump().catch((erro) =>
-        console.error("Não foi possível parar a captura:", erro),
-      );
     }
   };
 
@@ -397,22 +455,25 @@ export function converterLinhaTcpdump(linha: string): Omit<Packet, "id"> | null 
 
 function finalizarCaptura(
   processo: TcpdumpChild,
+  userId: string,
 ): Promise<void> {
-  if (processoCaptura !== processo) {
-    return finalizacaoCaptura ?? Promise.resolve();
+  const capturaUsuario = obterCapturaUsuario(userId);
+  if (capturaUsuario.processo !== processo) {
+    return capturaUsuario.finalizacaoCaptura ?? Promise.resolve();
   }
-  processoCaptura = null;
-  if (temporizadorLimite) clearTimeout(temporizadorLimite);
-  temporizadorLimite = null;
+  capturaUsuario.processo = null;
+  if (capturaUsuario.temporizadorLimite) clearTimeout(capturaUsuario.temporizadorLimite);
+  capturaUsuario.temporizadorLimite = null;
   const duracao =
-    inicioCaptura === null
+    capturaUsuario.inicio === null
       ? "00:00:00"
-      : formatarDuracao(Date.now() - inicioCaptura);
-  inicioCaptura = null;
-  finalizacaoCaptura = filaPersistenciaPacotes.then(async () => {
-    await atualizarCaptura({ active: false, duration: duracao });
-  });
-  return finalizacaoCaptura;
+      : formatarDuracao(Date.now() - capturaUsuario.inicio);
+  capturaUsuario.inicio = null;
+  capturaUsuario.finalizacaoCaptura = capturaUsuario.filaPersistenciaPacotes;
+  capturaUsuario.interfaceRede = "";
+  capturaUsuario.filtro = "all";
+  capturaUsuario.comando = "tcpdump (desativado)";
+  return capturaUsuario.finalizacaoCaptura;
 }
 
 function formatarDuracao(duracaoMs: number): string {
@@ -425,12 +486,5 @@ function formatarDuracao(duracaoMs: number): string {
     .join(":");
 }
 
-if ((await obterCaptura()).active) {
-  await atualizarCaptura({
-    active: false,
-    command: "tcpdump (desativado)",
-    duration: "00:00:00",
-    filter: "all",
-    interface: "",
-  });
-}
+export class TcpdumpError extends Error {}
+export class TcpdumpFilterError extends TcpdumpError {}

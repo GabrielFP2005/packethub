@@ -22,10 +22,11 @@ export async function controlarNos(
   response: Response,
   id: string | null,
 ): Promise<void> {
+  const userId = response.locals.authUser.id;
   if (request.method === "GET") {
-    const no = id ? await obterNo(id) : null;
+    const no = id ? await obterNo(id, userId) : null;
     if (id && !no) throw new HttpError(404, "Nó não encontrado.");
-    responderJson(response, 200, id ? no : await listarNos());
+    responderJson(response, 200, id ? no : await listarNos(userId));
     return;
   }
   if (request.method === "POST" && !id) {
@@ -47,13 +48,13 @@ export async function controlarNos(
       [],
       camposNo,
     ) as Partial<NewNode>;
-    const no = await atualizarNo(id, alteracoes);
+    const no = await atualizarNo(id, alteracoes, userId);
     if (!no) throw new HttpError(404, "Nó não encontrado.");
     responderJson(response, 200, no);
     return;
   }
   if (request.method === "DELETE" && id) {
-    if (!(await excluirNo(id))) throw new HttpError(404, "Nó não encontrado.");
+    if (!(await excluirNo(id, userId))) throw new HttpError(404, "Nó não encontrado.");
     responderJson(response, 200, {});
     return;
   }

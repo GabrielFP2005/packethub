@@ -6,8 +6,6 @@ import {
   obterJwtSecret,
   verificarSenha,
 } from "../infrastructure/authentication.js";
-import { pararTcpdump } from "../infrastructure/tcpdumpProcess.js";
-import { limparPacotesCapturados } from "../models/packetModel.js";
 import {
   criarUsuario,
   obterUsuarioPorEmail,
@@ -90,8 +88,6 @@ export async function sair(
   response: Response,
 ): Promise<void> {
   const { tokenId, expiresAt } = response.locals.authUser;
-  await pararTcpdump();
-  await limparPacotesCapturados();
   await revogarToken(tokenId, expiresAt);
   response.status(204).end();
 }

@@ -41,7 +41,7 @@ export async function controlarEstadoCaptura(
   response: Response,
 ): Promise<void> {
   if (request.method !== "GET") metodoNaoPermitido("GET");
-  responderJson(response, 200, await obterEstadoCaptura());
+  responderJson(response, 200, await obterEstadoCaptura(response.locals.authUser.id));
 }
 
 export async function iniciarCaptura(
@@ -73,7 +73,7 @@ export async function iniciarCaptura(
     throw new HttpError(400, "O limite deve estar entre 1 e 1000 pacotes.");
   }
   try {
-    responderJson(response, 200, await iniciarTcpdump(interfaceRede, filtro, limite));
+    responderJson(response, 200, await iniciarTcpdump(response.locals.authUser.id, interfaceRede, filtro, limite));
   } catch (erro) {
     if (erro instanceof TcpdumpFilterError) {
       throw new HttpError(400, erro.message);
@@ -91,7 +91,7 @@ export async function pararCaptura(
 ): Promise<void> {
   if (request.method !== "POST") metodoNaoPermitido("POST");
   autorizarControleCaptura(request);
-  responderJson(response, 200, await pararTcpdump());
+  responderJson(response, 200, await pararTcpdump(response.locals.authUser.id));
 }
 
 export async function controlarCamadas(
